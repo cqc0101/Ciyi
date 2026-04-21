@@ -1,5 +1,8 @@
 package com.gamecollection.games.vocab
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -11,9 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,8 +39,32 @@ fun VocabScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val manager = remember { VocabManager() }
     var state by remember { mutableStateOf(VocabState()) }
-    var isListView by remember { mutableStateOf(false) } // 切换练习/列表模式
+    var isListView by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    // 文件选择器
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            scope.launch {
+                context.contentResolver.openInputStream(it)?.use { stream ->
+                    val content = stream.bufferedReader().readText()
+                    val newWords = if (it.toString().endsWith(".json")) {
+                        manager.parseJsonContent(content, "自定义")
+                    } else {
+                        manager.parseTxtContent(content, "自定义")
+                    }
+                    if (newWords.isNotEmpty()) {
+                        state = manager.generateQuiz(newWords).copy(
+                            category = "CUSTOM",
+                            score = state.score
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val words = manager.loadWordsFromAssets(context, "CET4")
@@ -65,6 +90,7 @@ fun VocabScreen(onBack: () -> Unit) {
                 isListView = isListView,
                 onBack = { if (isListView) isListView = false else onBack() },
                 onToggleView = { isListView = !isListView },
+                onImport = { launcher.launch("*/*") },
                 onCategoryChange = { cat ->
                     scope.launch {
                         val words = manager.loadWordsFromAssets(context, cat)
@@ -93,8 +119,7 @@ fun VocabScreen(onBack: () -> Unit) {
                             )
                             scope.launch {
                                 delay(1200)
-                                val nextWords = manager.loadWordsFromAssets(context, state.category)
-                                state = manager.generateQuiz(nextWords).copy(
+                                state = manager.generateQuiz(state.words).copy(
                                     score = state.score,
                                     category = state.category
                                 )
@@ -176,6 +201,7 @@ fun VocabHeader(
     isListView: Boolean,
     onBack: () -> Unit,
     onToggleView: () -> Unit,
+    onImport: () -> Unit,
     onCategoryChange: (String) -> Unit
 ) {
     Column(
@@ -222,15 +248,21 @@ fun VocabHeader(
                 }
             }
 
-            IconButton(
-                onClick = onToggleView,
-                modifier = Modifier.background(if (isListView) Color.Cyan.copy(alpha = 0.2f) else GlassWhite, CircleShape)
-            ) {
-                Icon(
-                    if (isListView) Icons.Default.Menu else Icons.Default.List,
-                    contentDescription = "查看列表",
-                    tint = if (isListView) Color.Cyan else Color.White
-                )
+            Row {
+                IconButton(onClick = onImport, modifier = Modifier.background(GlassWhite, CircleShape)) {
+                    Icon(Icons.Default.Add, contentDescription = "导入", tint = Color.White)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = onToggleView,
+                    modifier = Modifier.background(if (isListView) Color.Cyan.copy(alpha = 0.2f) else GlassWhite, CircleShape)
+                ) {
+                    Icon(
+                        if (isListView) Icons.Default.Menu else Icons.Default.List,
+                        contentDescription = "切换视图",
+                        tint = if (isListView) Color.Cyan else Color.White
+                    )
+                }
             }
         }
         HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
@@ -269,7 +301,7 @@ fun QuizCard(word: Word?) {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(word?.word ?: "加载中...", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
+            Text(word?.word ?: "请选择词库", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
             Spacer(modifier = Modifier.height(8.dp))
             Text("请选择正确的中文释义", fontSize = 14.sp, color = Color.White.copy(alpha = 0.4f))
         }
