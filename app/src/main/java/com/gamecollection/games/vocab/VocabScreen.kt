@@ -5,11 +5,15 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +22,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,13 +35,15 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun VocabScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val manager = remember { VocabManager() }
     var state by remember { mutableStateOf(VocabState()) }
+    var isListView by remember { mutableStateOf(false) } // 切换练习/列表模式
     val scope = rememberCoroutineScope()
 
-    // Initialize with CET4
     LaunchedEffect(Unit) {
-        state = manager.generateQuiz(manager.getBuiltInCET4())
+        val words = manager.loadWordsFromAssets(context, "CET4")
+        state = manager.generateQuiz(words).copy(category = "CET4")
     }
 
     Box(
@@ -44,7 +51,6 @@ fun VocabScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd, Color.Black)))
     ) {
-        // Background Decorative Circles
         Box(
             modifier = Modifier
                 .size(300.dp)
@@ -56,59 +62,42 @@ fun VocabScreen(onBack: () -> Unit) {
         Column(modifier = Modifier.fillMaxSize()) {
             VocabHeader(
                 category = state.category,
-                onBack = onBack,
+                isListView = isListView,
+                onBack = { if (isListView) isListView = false else onBack() },
+                onToggleView = { isListView = !isListView },
                 onCategoryChange = { cat ->
-                    val words = if (cat == "CET4") manager.getBuiltInCET4() else manager.getBuiltInCET6()
-                    state = manager.generateQuiz(words).copy(category = cat, score = state.score)
+                    scope.launch {
+                        val words = manager.loadWordsFromAssets(context, cat)
+                        state = manager.generateQuiz(words).copy(category = cat, score = state.score)
+                    }
                 }
             )
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(modifier = Modifier.height(20.dp))
-                
-                // Score and Progress
-                ScoreCard(score = state.score)
-                
-                Spacer(modifier = Modifier.height(30.dp))
-
-                // Question Card
-                QuizCard(word = state.currentQuizWord)
-
-                Spacer(modifier = Modifier.height(40.dp))
-
-                // Options
-                state.options.forEach { option ->
-                    val isCorrect = option == state.currentQuizWord?.definition
-                    val isSelected = state.selectedOption == option
-                    
-                    OptionButton(
-                        text = option,
-                        isAnswered = state.isAnswered,
-                        isSelected = isSelected,
-                        isCorrect = isCorrect,
-                        onClick = {
-                            if (!state.isAnswered) {
-                                val correct = option == state.currentQuizWord?.definition
-                                state = state.copy(
-                                    isAnswered = true,
-                                    selectedOption = option,
-                                    isCorrect = correct,
-                                    score = if (correct) state.score + 10 else state.score
+            AnimatedContent(
+                targetState = isListView,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                modifier = Modifier.weight(1f)
+            ) { showList ->
+                if (showList) {
+                    WordListSection(words = state.words)
+                } else {
+                    QuizSection(
+                        state = state,
+                        onAnswer = { option ->
+                            val correct = option == state.currentQuizWord?.definition
+                            state = state.copy(
+                                isAnswered = true,
+                                selectedOption = option,
+                                isCorrect = correct,
+                                score = if (correct) state.score + 10 else state.score
+                            )
+                            scope.launch {
+                                delay(1200)
+                                val nextWords = manager.loadWordsFromAssets(context, state.category)
+                                state = manager.generateQuiz(nextWords).copy(
+                                    score = state.score,
+                                    category = state.category
                                 )
-                                
-                                scope.launch {
-                                    delay(1200)
-                                    val nextWords = if (state.category == "CET4") manager.getBuiltInCET4() else manager.getBuiltInCET6()
-                                    state = manager.generateQuiz(nextWords).copy(
-                                        score = state.score,
-                                        category = state.category
-                                    )
-                                }
                             }
                         }
                     )
@@ -120,9 +109,73 @@ fun VocabScreen(onBack: () -> Unit) {
 }
 
 @Composable
+fun QuizSection(state: VocabState, onAnswer: (String) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(modifier = Modifier.height(20.dp))
+        ScoreCard(score = state.score)
+        Spacer(modifier = Modifier.height(30.dp))
+        QuizCard(word = state.currentQuizWord)
+        Spacer(modifier = Modifier.height(40.dp))
+        state.options.forEach { option ->
+            OptionButton(
+                text = option,
+                isAnswered = state.isAnswered,
+                isSelected = state.selectedOption == option,
+                isCorrect = option == state.currentQuizWord?.definition,
+                onClick = { onAnswer(option) }
+            )
+        }
+    }
+}
+
+@Composable
+fun WordListSection(words: List<Word>) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                "当前词库共 ${words.size} 个单词",
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 14.sp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+        items(words) { word ->
+            Surface(
+                color = GlassWhite,
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(word.word, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(word.definition, color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun VocabHeader(
     category: String,
+    isListView: Boolean,
     onBack: () -> Unit,
+    onToggleView: () -> Unit,
     onCategoryChange: (String) -> Unit
 ) {
     Column(
@@ -149,26 +202,36 @@ fun VocabHeader(
                     .background(GlassWhite)
                     .padding(4.dp)
             ) {
-                listOf("CET4", "CET6").forEach { cat ->
+                listOf("CET4", "CET6", "KAOYAN").forEach { cat ->
                     val isSelected = category == cat
+                    val label = when(cat) {
+                        "CET4" -> "四级"
+                        "CET6" -> "六级"
+                        "KAOYAN" -> "考研"
+                        else -> cat
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (isSelected) Color.White.copy(alpha = 0.2f) else Color.Transparent)
                             .clickable { onCategoryChange(cat) }
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text(
-                            text = cat,
-                            color = if (isSelected) Color.Cyan else Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text(label, color = if (isSelected) Color.Cyan else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            
-            Box(modifier = Modifier.size(48.dp)) // Placeholder for symmetry
+
+            IconButton(
+                onClick = onToggleView,
+                modifier = Modifier.background(if (isListView) Color.Cyan.copy(alpha = 0.2f) else GlassWhite, CircleShape)
+            ) {
+                Icon(
+                    if (isListView) Icons.Default.Menu else Icons.Default.List,
+                    contentDescription = "查看列表",
+                    tint = if (isListView) Color.Cyan else Color.White
+                )
+            }
         }
         HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
     }
@@ -202,26 +265,13 @@ fun QuizCard(word: Word?) {
             .clip(RoundedCornerShape(28.dp))
             .background(GlassWhite)
             .padding(1.dp)
-            .background(
-                Brush.linearGradient(listOf(Color.White.copy(0.1f), Color.Transparent)),
-                RoundedCornerShape(28.dp)
-            ),
+            .background(Brush.linearGradient(listOf(Color.White.copy(0.1f), Color.Transparent)), RoundedCornerShape(28.dp)),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = word?.word ?: "",
-                fontSize = 42.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                textAlign = TextAlign.Center
-            )
+            Text(word?.word ?: "加载中...", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "请选择正确的中文释义",
-                fontSize = 14.sp,
-                color = Color.White.copy(alpha = 0.4f)
-            )
+            Text("请选择正确的中文释义", fontSize = 14.sp, color = Color.White.copy(alpha = 0.4f))
         }
     }
 }
@@ -240,32 +290,22 @@ fun OptionButton(
         isSelected -> Color.White.copy(alpha = 0.2f)
         else -> GlassWhite
     }
-    
     val borderColor = when {
         isAnswered && isCorrect -> Color.Green.copy(alpha = 0.5f)
         isAnswered && isSelected && !isCorrect -> Color.Red.copy(alpha = 0.5f)
         else -> Color.White.copy(alpha = 0.1f)
     }
-
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
-            .clickable { onClick() },
+            .clickable { if (!isAnswered) onClick() },
         color = backgroundColor,
         shape = RoundedCornerShape(18.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
     ) {
-        Box(
-            modifier = Modifier.padding(20.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = text,
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium
-            )
+        Box(modifier = Modifier.padding(20.dp), contentAlignment = Alignment.CenterStart) {
+            Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
