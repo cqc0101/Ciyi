@@ -1,0 +1,280 @@
+package com.gamecollection.games.schulte
+
+import androidx.compose.animation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gamecollection.ui.DeepBlueEnd
+import com.gamecollection.ui.DeepBlueStart
+import com.gamecollection.ui.GlassWhite
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+@Composable
+fun SchulteScreen(onBack: () -> Unit) {
+    val logic = remember { SchulteLogic() }
+    var state by remember { mutableStateOf(SchulteState()) }
+    var timeMillis by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(state.gameState) {
+        if (state.gameState == SchulteGameState.RUNNING) {
+            while (state.gameState == SchulteGameState.RUNNING) {
+                timeMillis = System.currentTimeMillis() - state.startTime
+                delay(16)
+            }
+        } else if (state.gameState == SchulteGameState.FINISHED) {
+            timeMillis = state.endTime - state.startTime
+        } else {
+            timeMillis = 0L
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd, Color.Black)))
+    ) {
+        // Decorative background elements
+        Box(
+            modifier = Modifier
+                .size(300.dp)
+                .offset(x = (-100).dp, y = 100.dp)
+                .background(Brush.radialGradient(listOf(Color(0x1A6A5ACD), Color.Transparent)), CircleShape)
+                .blur(80.dp)
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            SchulteHeader(onBack = onBack, onReset = { state = SchulteState() })
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                SchulteStatusCard(state, timeMillis)
+                
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (state.gameState == SchulteGameState.READY) {
+                    SchulteSizeSelector(
+                        selectedSize = state.size,
+                        onSizeSelected = { state = state.copy(size = it) }
+                    )
+                    
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(GlassWhite)
+                            .clickable { state = logic.startNewGame(state.size, state.bestTime) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "点击开始挑战",
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(GlassWhite)
+                            .padding(12.dp)
+                    ) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(state.size),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            userScrollEnabled = false
+                        ) {
+                            items(state.numbers) { number ->
+                                SchulteCell(
+                                    number = number,
+                                    isDone = number < state.nextNumber,
+                                    onClick = {
+                                        state = logic.handleNumberClick(state, number)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (state.gameState == SchulteGameState.FINISHED) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Button(
+                        onClick = { state = SchulteState() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Cyan.copy(alpha = 0.3f)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("再来一局", color = Color.White)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.navigationBarsPadding())
+        }
+    }
+}
+
+@Composable
+fun SchulteSizeSelector(selectedSize: Int, onSizeSelected: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(GlassWhite)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        listOf(3, 4, 5, 6).forEach { size ->
+            val isSelected = size == selectedSize
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) Color.Cyan.copy(alpha = 0.2f) else Color.Transparent)
+                    .clickable { onSizeSelected(size) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${size}x${size}",
+                    color = if (isSelected) Color.Cyan else Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SchulteCell(
+    number: Int,
+    isDone: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clickable { onClick() },
+        color = when {
+            isDone -> Color.White.copy(alpha = 0.1f)
+            else -> GlassWhite
+        },
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = number.toString(),
+                color = if (isDone) Color.White.copy(alpha = 0.3f) else Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+fun SchulteHeader(onBack: () -> Unit, onReset: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.4f))
+    ) {
+        Spacer(Modifier.height(50.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.background(GlassWhite, CircleShape)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+            }
+            Text("舒尔特方块", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onReset, modifier = Modifier.background(GlassWhite, CircleShape)) {
+                Icon(Icons.Default.Refresh, null, tint = Color.White)
+            }
+        }
+        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+    }
+}
+
+@Composable
+fun SchulteStatusCard(state: SchulteState, timeMillis: Long) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(GlassWhite)
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "当前数字",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = if (state.gameState == SchulteGameState.FINISHED) "完成！" else state.nextNumber.toString(),
+                    color = Color.Cyan,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = if (state.bestTime > 0) "最高纪录: ${String.format(Locale.getDefault(), "%.2f s", state.bestTime / 1000f)}" else "计时",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = String.format(Locale.getDefault(), "%.2f s", timeMillis / 1000f),
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
