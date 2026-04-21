@@ -20,6 +20,7 @@ import com.gamecollection.games.gomoku.GomokuScreen
 import com.gamecollection.games.numpuzzle.NumPuzzleScreen
 import com.gamecollection.games.schulte.SchulteScreen
 import com.gamecollection.games.sudoku.SudokuScreen
+import com.gamecollection.games.vocab.VocabScreen
 import com.gamecollection.ui.GameMenu
 import com.gamecollection.ui.GameType
 
@@ -66,7 +67,7 @@ class MainActivity : ComponentActivity() {
                             GameType.CHESS -> ChessScreen(onBack = { currentGame = null })
                             GameType.SCHULTE -> SchulteScreen(onBack = { currentGame = null })
                             GameType.SUDOKU -> SudokuScreen(onBack = { currentGame = null })
-                            else -> Box(modifier = Modifier.fillMaxSize())
+                            GameType.VOCAB -> VocabScreen(onBack = { currentGame = null })
                         }
                     }
                 }

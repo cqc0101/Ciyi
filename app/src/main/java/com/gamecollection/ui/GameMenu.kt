@@ -33,7 +33,8 @@ enum class GameType(val title: String, val description: String) {
     CHESS("国际象棋", "智慧与博弈的巅峰"),
     NUM_PUZZLE("数字华容道", "逻辑与速度的挑战"),
     SCHULTE("舒尔特方块", "专注力训练神器"),
-    SUDOKU("数独", "数学与逻辑的解谜")
+    SUDOKU("数独", "数学与逻辑的解谜"),
+    VOCAB("单词本", "四六级词汇练习")
 }
 
 val DeepBlueStart = Color(0xFF000F26)
@@ -73,7 +74,7 @@ fun GameMenu(onGameSelected: (GameType) -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = 145.dp, // 调整为 145dp，使首个选项紧贴标题栏下方
+                top = 145.dp, 
                 bottom = 120.dp,
                 start = 24.dp,
                 end = 24.dp
@@ -102,11 +103,11 @@ fun GameMenu(onGameSelected: (GameType) -> Unit) {
             Column(
                 modifier = Modifier
                     .statusBarsPadding() 
-                    .padding(horizontal = 20.dp, vertical = 18.dp) // 稍微压缩垂直边距
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 Text(
                     text = "“愿得月圆花不谢，和花和月度流年”",
-                    fontSize = 20.sp, // 略微调小诗词字号，防止过于臃肿
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     letterSpacing = (-0.5).sp
