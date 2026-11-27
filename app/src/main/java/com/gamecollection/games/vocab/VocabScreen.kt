@@ -1,6 +1,7 @@
 package com.gamecollection.games.vocab
 
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -31,8 +32,15 @@ import androidx.compose.ui.unit.sp
 import com.gamecollection.ui.DeepBlueEnd
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+
+private const val MAX_IMPORT_CHARS = 4 * 1024 * 1024
 
 @Composable
 fun VocabScreen(onBack: () -> Unit) {
@@ -42,34 +50,65 @@ fun VocabScreen(onBack: () -> Unit) {
     var isListView by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    // 文件选择器
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            scope.launch {
-                context.contentResolver.openInputStream(it)?.use { stream ->
-                    val content = stream.bufferedReader().readText()
-                    val newWords = if (it.toString().endsWith(".json")) {
-                        manager.parseJsonContent(content, "自定义")
+    var bank by remember { mutableStateOf<QuizBank?>(null) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    var advanceJob by remember { mutableStateOf<Job?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun load(category: String, uri: Uri? = null) {
+        loadJob?.cancel()
+        advanceJob?.cancel()
+        isLoading = true
+        error = null
+        loadJob = scope.launch {
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    val words = if (uri == null) {
+                        manager.loadWordsFromAssets(context, category)
                     } else {
-                        manager.parseTxtContent(content, "自定义")
+                        val resolver = context.contentResolver
+                        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                            if (it.moveToFirst()) it.getString(0) else null
+                        }
+                        val content = resolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                            val buffer = CharArray(8192)
+                            val text = StringBuilder()
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val count = reader.read(buffer)
+                                if (count == -1) break
+                                require(text.length + count <= MAX_IMPORT_CHARS)
+                                text.append(buffer, 0, count)
+                            }
+                            text.toString()
+                        }.orEmpty()
+                        manager.parseImportedContent(content, name, resolver.getType(uri))
                     }
-                    if (newWords.isNotEmpty()) {
-                        state = manager.generateQuiz(newWords).copy(
-                            category = "CUSTOM",
-                            score = state.score
-                        )
-                    }
+                    require(words.isNotEmpty())
+                    manager.prepareQuiz(words)
                 }
+                bank = prepared
+                state = manager.generateQuiz(prepared).copy(category = category, score = state.score)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = if (uri == null) "读取词库失败" else "无法导入词库，请检查文件格式和大小"
+                val currentBank = bank
+                if (state.isAnswered && currentBank != null) {
+                    state = manager.generateQuiz(currentBank, state.currentQuizWord)
+                        .copy(category = state.category, score = state.score)
+                }
+            } finally {
+                if (coroutineContext[kotlinx.coroutines.Job]?.isCancelled != true) isLoading = false
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        val words = manager.loadWordsFromAssets(context, "CET4")
-        state = manager.generateQuiz(words).copy(category = "CET4")
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) load("CUSTOM", uri)
     }
+    LaunchedEffect(Unit) { load("CET4") }
 
     Box(
         modifier = Modifier
@@ -91,13 +130,11 @@ fun VocabScreen(onBack: () -> Unit) {
                 onBack = { if (isListView) isListView = false else onBack() },
                 onToggleView = { isListView = !isListView },
                 onImport = { launcher.launch("*/*") },
-                onCategoryChange = { cat ->
-                    scope.launch {
-                        val words = manager.loadWordsFromAssets(context, cat)
-                        state = manager.generateQuiz(words).copy(category = cat, score = state.score)
-                    }
-                }
+                onCategoryChange = { load(it) }
             )
+
+            if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            error?.let { Text(it, color = Color(0xFFFFAFAF), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
 
             AnimatedContent(
                 targetState = isListView,
@@ -107,22 +144,26 @@ fun VocabScreen(onBack: () -> Unit) {
                 if (showList) {
                     WordListSection(words = state.words)
                 } else {
+                    val question = state
                     QuizSection(
-                        state = state,
-                        onAnswer = { option ->
+                        state = question,
+                        onAnswer = answer@{ option ->
+                            if (isLoading || state !== question || question.isAnswered || option !in question.options) return@answer
+                            val currentBank = bank ?: return@answer
                             val correct = option == state.currentQuizWord?.definition
-                            state = state.copy(
+                            val answered = state.copy(
                                 isAnswered = true,
                                 selectedOption = option,
                                 isCorrect = correct,
                                 score = if (correct) state.score + 10 else state.score
                             )
-                            scope.launch {
+                            state = answered
+                            advanceJob = scope.launch {
                                 delay(1200)
-                                state = manager.generateQuiz(state.words).copy(
-                                    score = state.score,
-                                    category = state.category
-                                )
+                                if (bank === currentBank && state === answered) {
+                                    state = manager.generateQuiz(currentBank, answered.currentQuizWord)
+                                        .copy(score = answered.score, category = answered.category)
+                                }
                             }
                         }
                     )
@@ -144,7 +185,11 @@ fun QuizSection(state: VocabState, onAnswer: (String) -> Unit) {
         Spacer(modifier = Modifier.height(20.dp))
         ScoreCard(score = state.score)
         Spacer(modifier = Modifier.height(30.dp))
-        QuizCard(word = state.currentQuizWord)
+        if (state.currentQuizWord == null && state.words.isNotEmpty()) {
+            Text("词库缺少足够的不同释义，暂时无法生成四选一题目", color = Color.White)
+        } else {
+            QuizCard(word = state.currentQuizWord)
+        }
         Spacer(modifier = Modifier.height(40.dp))
         state.options.forEach { option ->
             OptionButton(

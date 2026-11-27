@@ -27,11 +27,31 @@ import com.gamecollection.ui.DeepBlueEnd
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
 import com.gamecollection.ui.GlassConfirmDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SudokuScreen(onBack: () -> Unit) {
     val logic = remember { SudokuLogic() }
-    var state by remember { mutableStateOf(logic.generateGame(SudokuDifficulty.EASY)) }
+    var state by remember { mutableStateOf(SudokuState()) }
+    var difficulty by remember { mutableStateOf(SudokuDifficulty.EASY) }
+    var generation by remember { mutableIntStateOf(0) }
+    var isGenerating by remember { mutableStateOf(true) }
+
+    LaunchedEffect(difficulty, generation) {
+        val requested = difficulty
+        val request = generation
+        isGenerating = true
+        val game = withContext(Dispatchers.Default) {
+            val context = coroutineContext
+            logic.generateGame(requested) { context.ensureActive() }
+        }
+        if (request == generation && requested == difficulty) {
+            state = game
+            isGenerating = false
+        }
+    }
     var showResetDialog by remember { mutableStateOf(false) }
 
     if (showResetDialog) {
@@ -39,7 +59,8 @@ fun SudokuScreen(onBack: () -> Unit) {
             title = "重置游戏",
             message = "确定要放弃当前进度并开始新游戏吗？",
             onConfirm = { 
-                state = logic.generateGame(state.difficulty)
+                isGenerating = true
+                generation++
                 showResetDialog = false
             },
             onDismiss = { showResetDialog = false }
@@ -74,29 +95,31 @@ fun SudokuScreen(onBack: () -> Unit) {
                     .padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                SudokuStatusCard(state)
-                Spacer(modifier = Modifier.height(10.dp))
+                if (isGenerating) {
+                    CircularProgressIndicator(modifier = Modifier.padding(24.dp), color = Color.Cyan)
+                } else {
+                    SudokuStatusCard(state)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SudokuBoard(state, onCellClick = { r, c -> state = logic.selectCell(state, r, c) })
+                    Spacer(modifier = Modifier.height(24.dp))
+                    SudokuNumPad(onNumberClick = { state = logic.handleInput(state, it) }, isNoteMode = state.isNoteMode)
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
 
-                SudokuBoard(state, onCellClick = { r, c -> state = logic.selectCell(state, r, c) })
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                SudokuNumPad(
-                    onNumberClick = { state = logic.handleInput(state, it) },
-                    isNoteMode = state.isNoteMode
-                )
-                
-                Spacer(modifier = Modifier.height(10.dp))
-                
                 SudokuDifficultySelector(
-                    selected = state.difficulty,
-                    onSelect = { state = logic.generateGame(it) }
+                    selected = difficulty,
+                    onSelect = {
+                        if (difficulty != it) {
+                            isGenerating = true
+                            difficulty = it
+                        }
+                    }
                 )
 
-                if (state.isComplete || state.isGameOver) {
+                if (!isGenerating && (state.isComplete || state.isGameOver)) {
                     Spacer(modifier = Modifier.height(20.dp))
                     Button(
-                        onClick = { state = logic.generateGame(state.difficulty) },
+                        onClick = { isGenerating = true; generation++ },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Cyan.copy(alpha = 0.3f)),
                         shape = RoundedCornerShape(12.dp)
                     ) {

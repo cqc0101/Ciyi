@@ -16,17 +16,17 @@ data class SchulteState(
     val endTime: Long = 0,
     val lastClickCorrect: Boolean? = null,
     val bestTime: Long = 0
-) {
-    val currentTimerValue: Long
-        get() = if (gameState == SchulteGameState.RUNNING) {
-            System.currentTimeMillis() - startTime
-        } else if (gameState == SchulteGameState.FINISHED) {
-            endTime - startTime
-        } else 0
-}
+)
 
-class SchulteLogic {
+class SchulteLogic(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    fun elapsed(state: SchulteState): Long = when (state.gameState) {
+        SchulteGameState.READY -> 0
+        SchulteGameState.RUNNING -> now() - state.startTime
+        SchulteGameState.FINISHED -> state.endTime - state.startTime
+    }
+
     fun generateGrid(size: Int): List<Int> {
+        require(size in 3..6)
         val count = size * size
         return (1..count).toList().shuffled()
     }
@@ -37,7 +37,7 @@ class SchulteLogic {
             numbers = generateGrid(size),
             nextNumber = 1,
             gameState = SchulteGameState.RUNNING,
-            startTime = System.currentTimeMillis(),
+            startTime = now(),
             bestTime = bestTime
         )
     }
@@ -49,12 +49,13 @@ class SchulteLogic {
             val next = state.nextNumber + 1
             val maxNumber = state.size * state.size
             if (next > maxNumber) {
-                val finalTime = System.currentTimeMillis() - state.startTime
+                val endTime = now()
+                val finalTime = endTime - state.startTime
                 val newBest = if (state.bestTime == 0L || finalTime < state.bestTime) finalTime else state.bestTime
                 state.copy(
                     nextNumber = next,
                     gameState = SchulteGameState.FINISHED,
-                    endTime = System.currentTimeMillis(),
+                    endTime = endTime,
                     lastClickCorrect = true,
                     bestTime = newBest
                 )

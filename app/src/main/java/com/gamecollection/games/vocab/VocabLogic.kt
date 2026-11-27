@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.Locale
+import kotlin.random.Random
 
 @Immutable
 data class Word(
@@ -26,64 +28,43 @@ data class VocabState(
 
 class VocabManager {
     
+    private val separator = Regex("[|:：]| {2,}")
+    private val whitespace = Regex("\\s+")
+
     fun loadWordsFromAssets(context: Context, category: String): List<Word> {
-        val fileName = when(category) {
-            "CET4" -> "cet4.txt"
+        val fileName = when (category) {
             "CET6" -> "cet6.txt"
             "KAOYAN" -> "kaoyan.txt"
             else -> "cet4.txt"
         }
-        return try {
-            context.assets.open(fileName).bufferedReader().use { reader ->
-                parseTxtContent(reader.readText(), category)
-            }
-        } catch (e: Exception) {
-            emptyList()
+        return context.assets.open(fileName).bufferedReader().useLines { lines ->
+            lines.mapNotNull { parseLine(it, category) }.toList()
         }
     }
 
-    /**
-     * 极致 TXT 兼容性：智能识别分隔符
-     */
-    fun parseTxtContent(content: String, source: String): List<Word> {
-        return content.lines().mapNotNull { rawLine ->
-            val line = rawLine.trim()
-            if (line.isEmpty()) return@mapNotNull null
-            
-            // 策略 1: 查找明显的“大间隔”（2个以上空格或Tab）
-            val bigGap = Regex("(\\t+| {2,})")
-            val match = bigGap.find(line)
-            
-            if (match != null) {
-                val word = line.substring(0, match.range.first).trim()
-                val def = line.substring(match.range.last + 1).trim()
-                if (word.isNotEmpty() && def.isNotEmpty()) return@mapNotNull Word(word, def, source)
-            }
-            
-            // 策略 2: 查找符号分隔符
-            val separators = listOf("|", ":", "：")
-            for (sep in separators) {
-                if (line.contains(sep)) {
-                    val parts = line.split(sep, limit = 2)
-                    if (parts[0].trim().isNotEmpty() && parts[1].trim().isNotEmpty()) {
-                        return@mapNotNull Word(parts[0].trim(), parts[1].trim(), source)
-                    }
-                }
-            }
-            
-            // 策略 3: 极致兜底 - 查找第一个空格（最危险但最通用的方式）
-            val firstSpaceIdx = line.indexOf(' ')
-            if (firstSpaceIdx > 0) {
-                val word = line.substring(0, firstSpaceIdx).trim()
-                val def = line.substring(firstSpaceIdx).trim()
-                // 简单校验：单词部分不应包含中文，否则可能是格式写反了
-                if (word.isNotEmpty() && def.isNotEmpty()) {
-                    return@mapNotNull Word(word, def, source)
-                }
-            }
-            
-            null
-        }
+    fun parseTxtContent(content: String, source: String): List<Word> =
+        content.lineSequence().mapNotNull { parseLine(it, source) }.toList()
+
+    private fun parseLine(raw: String, source: String): Word? {
+        val line = raw.trim().trimStart('\uFEFF')
+        val tab = line.indexOf('\t')
+        val explicit = line.indexOfFirst { it == '|' || it == ':' || it == '：' }
+        val match = if (tab >= 0) null else separator.find(line)
+        val start = if (tab >= 0 && (explicit < 0 || explicit > tab)) tab
+            else if (tab >= 0) explicit else match?.range?.first ?: line.indexOf(' ')
+        if (start <= 0) return null
+        val end = match?.range?.last?.plus(1) ?: start + 1
+        val word = line.substring(0, start).trim()
+        val definition = line.substring(end).trim().trimStart('|', ':', '：').trim()
+        if (word.isEmpty() || definition.isEmpty() || word.any { it in '\u4E00'..'\u9FFF' }) return null
+        return Word(word, definition, source)
+    }
+
+    fun parseImportedContent(content: String, displayName: String?, mimeType: String?): List<Word> {
+        val clean = content.trimStart().trimStart('\uFEFF').trimStart()
+        val json = displayName?.endsWith(".json", ignoreCase = true) == true ||
+            mimeType?.contains("json", ignoreCase = true) == true || clean.startsWith('[') || clean.startsWith('{')
+        return if (json) parseJsonContent(clean, "自定义") else parseTxtContent(clean, "自定义")
     }
 
     /**
@@ -139,29 +120,74 @@ class VocabManager {
                         .ifEmpty { item.optString("desc") }
                 }
 
-                if (word.isNotEmpty() && definition.isNotEmpty()) {
-                    list.add(Word(word, definition, source))
+                if (word.isNotBlank() && definition.isNotBlank() && word != "null" && definition != "null") {
+                    list.add(Word(word.trim(), definition.trim(), source))
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            return emptyList()
         }
         return list
     }
 
-    fun generateQuiz(allWords: List<Word>): VocabState {
-        if (allWords.size < 4) return VocabState(words = allWords)
-        val correctWord = allWords.random()
-        val distractors = allWords.filter { it.word != correctWord.word }
-            .shuffled()
-            .take(3)
-            .map { it.definition }
-
-        val options = (distractors + correctWord.definition).shuffled()
-        return VocabState(
-            words = allWords,
-            currentQuizWord = correctWord,
-            options = options
-        )
+    fun prepareQuiz(words: List<Word>): QuizBank {
+        val definitions = ArrayList<String>()
+        val terms = LinkedHashMap<String, MutableSet<Int>>()
+        val definitionIds = HashMap<String, Int>()
+        val records = ArrayList<QuizEntry>()
+        for (word in words) {
+            val term = normalize(word.word)
+            val meaning = normalize(word.definition)
+            if (term.isEmpty() || meaning.isEmpty()) continue
+            val id = definitionIds.getOrPut(meaning) {
+                definitions.add(word.definition.trim())
+                definitionIds.size
+            }
+            if (terms.getOrPut(term) { mutableSetOf() }.add(id)) {
+                records.add(QuizEntry(word, term))
+            }
+        }
+        val byTerm = terms.mapValues { (_, ids) -> ids.sorted().toIntArray() }
+        val valid = records.filter { definitions.size - byTerm.getValue(it.term).size >= 3 }
+        return QuizBank(words, definitions, byTerm, valid)
     }
+
+    fun generateQuiz(allWords: List<Word>): VocabState = generateQuiz(prepareQuiz(allWords))
+
+    fun generateQuiz(bank: QuizBank, previous: Word? = null, random: Random = Random.Default): VocabState {
+        if (bank.entries.isEmpty()) return VocabState(words = bank.words)
+        var index = random.nextInt(bank.entries.size)
+        if (bank.entries.size > 1 && bank.entries[index].word == previous) {
+            index = (index + random.nextInt(1, bank.entries.size)) % bank.entries.size
+        }
+        val entry = bank.entries[index]
+        val excluded = bank.excluded.getValue(entry.term)
+        val available = bank.definitions.size - excluded.size
+        val ranks = LinkedHashSet<Int>(3)
+        // Floyd sampling uses exactly three draws even when only three distractors exist.
+        for (i in available - 3 until available) {
+            val draw = random.nextInt(i + 1)
+            if (!ranks.add(draw)) ranks.add(i)
+        }
+        val options = ranks.map { rank ->
+            var id = rank
+            for (blocked in excluded) {
+                if (blocked > id) break
+                id++
+            }
+            bank.definitions[id]
+        } + entry.word.definition
+        return VocabState(words = bank.words, currentQuizWord = entry.word, options = options.shuffled(random))
+    }
+
+    private fun normalize(text: String): String = whitespace.replace(text.trim(), " ").lowercase(Locale.ROOT)
 }
+
+internal data class QuizEntry(val word: Word, val term: String)
+
+class QuizBank internal constructor(
+    val words: List<Word>,
+    internal val definitions: List<String>,
+    internal val excluded: Map<String, IntArray>,
+    internal val entries: List<QuizEntry>
+)

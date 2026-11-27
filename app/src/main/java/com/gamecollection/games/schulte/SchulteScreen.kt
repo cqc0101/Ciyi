@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,21 +33,14 @@ import java.util.Locale
 
 @Composable
 fun SchulteScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val records = remember(context) { context.getSharedPreferences("schulte_records", 0) }
     val logic = remember { SchulteLogic() }
-    var state by remember { mutableStateOf(SchulteState()) }
-    var timeMillis by remember { mutableStateOf(0L) }
+    fun bestTime(size: Int) = records.getLong("best_$size", 0L)
+    var state by remember { mutableStateOf(SchulteState(bestTime = bestTime(5))) }
 
-    LaunchedEffect(state.gameState) {
-        if (state.gameState == SchulteGameState.RUNNING) {
-            while (state.gameState == SchulteGameState.RUNNING) {
-                timeMillis = System.currentTimeMillis() - state.startTime
-                delay(16)
-            }
-        } else if (state.gameState == SchulteGameState.FINISHED) {
-            timeMillis = state.endTime - state.startTime
-        } else {
-            timeMillis = 0L
-        }
+    fun reset() {
+        state = SchulteState(size = state.size, bestTime = state.bestTime)
     }
 
     Box(
@@ -64,7 +58,7 @@ fun SchulteScreen(onBack: () -> Unit) {
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            SchulteHeader(onBack = onBack, onReset = { state = SchulteState() })
+            SchulteHeader(onBack = onBack, onReset = { reset() })
 
             Column(
                 modifier = Modifier
@@ -72,14 +66,14 @@ fun SchulteScreen(onBack: () -> Unit) {
                     .padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                SchulteStatusCard(state, timeMillis)
+                SchulteStatusCard(state, logic)
                 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (state.gameState == SchulteGameState.READY) {
                     SchulteSizeSelector(
                         selectedSize = state.size,
-                        onSizeSelected = { state = state.copy(size = it) }
+                        onSizeSelected = { state = state.copy(size = it, bestTime = bestTime(it)) }
                     )
                     
                     Spacer(modifier = Modifier.height(20.dp))
@@ -121,7 +115,11 @@ fun SchulteScreen(onBack: () -> Unit) {
                                     number = number,
                                     isDone = number < state.nextNumber,
                                     onClick = {
-                                        state = logic.handleNumberClick(state, number)
+                                        val next = logic.handleNumberClick(state, number)
+                                        if (next.bestTime != state.bestTime) {
+                                            records.edit().putLong("best_${next.size}", next.bestTime).apply()
+                                        }
+                                        state = next
                                     }
                                 )
                             }
@@ -132,7 +130,7 @@ fun SchulteScreen(onBack: () -> Unit) {
                 if (state.gameState == SchulteGameState.FINISHED) {
                     Spacer(modifier = Modifier.height(24.dp))
                     Button(
-                        onClick = { state = SchulteState() },
+                        onClick = { reset() },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Cyan.copy(alpha = 0.3f)),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -233,7 +231,7 @@ fun SchulteHeader(onBack: () -> Unit, onReset: () -> Unit) {
 }
 
 @Composable
-fun SchulteStatusCard(state: SchulteState, timeMillis: Long) {
+fun SchulteStatusCard(state: SchulteState, logic: SchulteLogic) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -267,14 +265,30 @@ fun SchulteStatusCard(state: SchulteState, timeMillis: Long) {
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 12.sp
                 )
-                Text(
-                    text = String.format(Locale.getDefault(), "%.2f s", timeMillis / 1000f),
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
+                SchulteTimer(state, logic)
             }
         }
     }
+}
+
+
+@Composable
+private fun SchulteTimer(state: SchulteState, logic: SchulteLogic) {
+    var runningTime by remember(state.startTime) { mutableLongStateOf(0L) }
+    LaunchedEffect(state.gameState, state.startTime) {
+        if (state.gameState == SchulteGameState.RUNNING) {
+            while (true) {
+                runningTime = logic.elapsed(state)
+                delay(16)
+            }
+        }
+    }
+    val elapsed = if (state.gameState == SchulteGameState.RUNNING) runningTime else logic.elapsed(state)
+    Text(
+        text = String.format(Locale.getDefault(), "%.2f s", elapsed / 1000f),
+        color = Color.White,
+        fontSize = 24.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace
+    )
 }

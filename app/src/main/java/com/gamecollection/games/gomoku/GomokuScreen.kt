@@ -31,6 +31,7 @@ import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
 import com.gamecollection.ui.GlassConfirmDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -39,6 +40,7 @@ fun GomokuScreen(onBack: () -> Unit) {
     var state by remember { mutableStateOf(GomokuState()) }
     var showResetDialog by remember { mutableStateOf(false) }
     val engine = remember { GomokuEngine() }
+    var gameVersion by remember { mutableIntStateOf(0) }
 
     fun undoMove() {
         if (state.history.isEmpty()) return
@@ -62,6 +64,7 @@ fun GomokuScreen(onBack: () -> Unit) {
         val count = currentBoard.flatten().count { it != Piece.NONE }
         val nextPlayer = if (count % 2 == 0) Piece.BLACK else Piece.WHITE
 
+        gameVersion++
         state = state.copy(
             board = currentBoard,
             history = currentHistory,
@@ -69,45 +72,29 @@ fun GomokuScreen(onBack: () -> Unit) {
             lastMove = currentMoveHistory.lastOrNull(),
             pendingMove = null,
             currentPlayer = nextPlayer,
-            winner = null
+            winner = null,
+            isDraw = false
         )
     }
 
     fun commitMove(row: Int, col: Int) {
-        if (state.winner != null) return
-        if (row !in 0..14 || col !in 0..14) return
-        if (state.board[row][col] != Piece.NONE) return
-
-        val activePiece = state.currentPlayer
-
-        val newBoard = state.board.mapIndexed { r, rowList ->
-            if (r == row) {
-                rowList.mapIndexed { c, p ->
-                    if (c == col) activePiece else p
-                }
-            } else rowList
-        }
-
-        val isWin = engine.checkWin(newBoard, row, col, activePiece)
-
-        state = state.copy(
-            board = newBoard,
-            history = state.history + listOf(state.board),
-            moveHistory = state.moveHistory + listOf(row to col),
-            currentPlayer = if (activePiece == Piece.BLACK) Piece.WHITE else Piece.BLACK,
-            winner = if (isWin) activePiece else null,
-            lastMove = row to col,
-            pendingMove = null
-        )
+        state = engine.playMove(state, row, col)
     }
 
-    LaunchedEffect(state.currentPlayer, state.winner, state.isVsAI, state.aiPiece, state.difficulty) {
-        if (state.winner == null && state.isVsAI && state.currentPlayer == state.aiPiece) {
+    val aiTurn = state.winner == null && !state.isDraw && state.isVsAI && state.currentPlayer == state.aiPiece
+    LaunchedEffect(gameVersion, state.board, aiTurn, state.difficulty) {
+        if (aiTurn) {
+            val position = state
+            val version = gameVersion
             delay(600)
             val move = withContext(Dispatchers.Default) {
-                engine.getBestMove(state.board, state.aiPiece, state.difficulty)
+                val context = coroutineContext
+                engine.getBestMove(position.board, position.aiPiece, position.difficulty) { context.ensureActive() }
             }
-            move?.let { commitMove(it.first, it.second) }
+            if (gameVersion == version && state.board === position.board && state.isVsAI &&
+                state.currentPlayer == state.aiPiece && state.difficulty == position.difficulty) {
+                move?.let { commitMove(it.first, it.second) }
+            }
         }
     }
 
@@ -116,6 +103,7 @@ fun GomokuScreen(onBack: () -> Unit) {
             title = "重新开始",
             message = "确定要清空当前棋盘并重新开始吗？",
             onConfirm = {
+                gameVersion++
                 state = GomokuState(
                     isVsAI = state.isVsAI,
                     aiPiece = state.aiPiece,
@@ -182,8 +170,8 @@ fun GomokuScreen(onBack: () -> Unit) {
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(state.winner, state.currentPlayer, state.isVsAI, state.pendingMove) {
-                                if (state.winner != null) return@pointerInput
+                            .pointerInput(state.winner, state.isDraw, aiTurn, state.pendingMove) {
+                                if (state.winner != null || state.isDraw) return@pointerInput
                                 if (state.isVsAI && state.currentPlayer == state.aiPiece) return@pointerInput
 
                                 detectTapGestures { offset ->
@@ -209,7 +197,7 @@ fun GomokuScreen(onBack: () -> Unit) {
                         val (r, c) = pending
 
                         val canClick =
-                            state.winner == null && !(state.isVsAI && state.currentPlayer == state.aiPiece)
+                            state.winner == null && !state.isDraw && !aiTurn
 
                         Box(
                             modifier = Modifier
@@ -453,6 +441,7 @@ fun StatusCard(state: GomokuState) {
         contentAlignment = Alignment.Center
     ) {
         val text = when {
+            state.isDraw -> "和棋"
             state.winner == Piece.BLACK -> "黑棋 胜出!"
             state.winner == Piece.WHITE -> "白棋 胜出!"
             state.currentPlayer == Piece.BLACK -> "黑棋回合"

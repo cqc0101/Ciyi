@@ -1,5 +1,6 @@
 package com.gamecollection.games.numpuzzle
 
+import android.os.SystemClock
 import androidx.compose.animation.*
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -33,21 +34,22 @@ import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
 import com.gamecollection.ui.GlassConfirmDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
 fun NumPuzzleScreen(onBack: () -> Unit) {
     val engine = remember { NumPuzzleEngine() }
-    var state by remember { mutableStateOf(NumPuzzleState(board = engine.shuffle(4))) }
-    var isCalculatingHint by remember { mutableStateOf(false) }
+    var state by remember { mutableStateOf(engine.newPuzzle(4)) }
+    var hintRequest by remember { mutableStateOf<NumPuzzleState?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.isSolved, state.startTime) {
         if (!state.isSolved && state.startTime > 0) {
             while (true) {
                 delay(1000)
-                state = state.copy(currentTime = System.currentTimeMillis())
+                state = state.copy(currentTime = SystemClock.elapsedRealtime())
             }
         }
     }
@@ -57,7 +59,8 @@ fun NumPuzzleScreen(onBack: () -> Unit) {
             title = "重新开始",
             message = "确定要重置当前进度并重新洗牌吗？",
             onConfirm = {
-                state = NumPuzzleState(board = engine.shuffle(state.size), size = state.size)
+                hintRequest = null
+                state = engine.newPuzzle(state.size)
             },
             onDismiss = { showResetDialog = false }
         )
@@ -92,21 +95,25 @@ fun NumPuzzleScreen(onBack: () -> Unit) {
                 onBack = onBack,
                 onReset = { showResetDialog = true },
                 onHint = {
-                    if (!isCalculatingHint && !state.isSolved) {
-                        isCalculatingHint = true
-                    }
+                    if (hintRequest == null && !state.isSolved) hintRequest = state
                 },
-                isHintEnabled = !state.isSolved
+                isHintEnabled = !state.isSolved && hintRequest == null
             )
-            
-            LaunchedEffect(isCalculatingHint) {
-                if (isCalculatingHint) {
-                    val hint = withContext(Dispatchers.Default) {
-                        engine.getHint(state.board, state.size)
+
+            LaunchedEffect(hintRequest) {
+                val request = hintRequest ?: return@LaunchedEffect
+                val plan = if (request.searched && request.solution.isNotEmpty()) request.solution else {
+                    withContext(Dispatchers.Default) {
+                        val context = coroutineContext
+                        engine.findPlan(request.board, request.size, request.solution) { context.ensureActive() }
                     }
-                    state = state.copy(hintIndex = hint)
-                    isCalculatingHint = false
                 }
+                if (state.board === request.board) {
+                    state = state.copy(hintIndex = plan.firstOrNull(),
+                        solution = if (state.size == 3) emptyList() else plan,
+                        searched = state.size != 3)
+                }
+                hintRequest = null
             }
 
             Column(
@@ -155,14 +162,24 @@ fun NumPuzzleScreen(onBack: () -> Unit) {
                                                     if (!state.isSolved) {
                                                         val newBoard = engine.move(state.board, index, size)
                                                         if (newBoard != null) {
+                                                            hintRequest = null
                                                             val solved = engine.isComplete(newBoard)
-                                                            val startTime = if (state.moves == 0) System.currentTimeMillis() else state.startTime
+                                                            val now = SystemClock.elapsedRealtime()
+                                                            val startTime = if (state.moves == 0) now else state.startTime
+                                                            val followedPlan = state.solution.firstOrNull() == index
+                                                            val plan = when {
+                                                                size == 3 || solved -> emptyList()
+                                                                followedPlan -> state.solution.drop(1)
+                                                                else -> listOf(state.board.indexOf(0)) + state.solution
+                                                            }
                                                             state = state.copy(
                                                                 board = newBoard,
                                                                 moves = state.moves + 1,
                                                                 isSolved = solved,
                                                                 startTime = startTime,
-                                                                currentTime = if (solved) state.currentTime else System.currentTimeMillis(),
+                                                                currentTime = now,
+                                                                solution = plan,
+                                                                searched = followedPlan && state.searched,
                                                                 hintIndex = null
                                                             )
                                                         }
@@ -182,7 +199,8 @@ fun NumPuzzleScreen(onBack: () -> Unit) {
                 ControlPanel(
                     size = state.size,
                     onSizeChange = { newSize ->
-                        state = NumPuzzleState(board = engine.shuffle(newSize), size = newSize)
+                        hintRequest = null
+                        state = engine.newPuzzle(newSize)
                     }
                 )
             }

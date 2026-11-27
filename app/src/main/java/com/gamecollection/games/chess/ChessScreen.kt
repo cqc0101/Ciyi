@@ -24,6 +24,7 @@ import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassConfirmDialog
 import com.gamecollection.ui.GlassWhite
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -33,26 +34,75 @@ fun ChessScreen(onBack: () -> Unit) {
     var state by remember { mutableStateOf(ChessState()) }
     var showResetDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(state.currentPlayer, state.isVsAI, state.aiColor, state.winner) {
-        if (state.winner == null && state.isVsAI && state.currentPlayer == state.aiColor) {
-            state = state.copy(isThinking = true)
-            delay(600)
-            val move = withContext(Dispatchers.Default) {
-                engine.getBestMove(state)
-            }
-            move?.let { (from, to) ->
-                state = engine.makeMove(state.copy(isThinking = false), from, to)
-            } ?: run {
-                state = state.copy(isThinking = false)
-            }
+    var gameVersion by remember { mutableIntStateOf(0) }
+    var promotion by remember { mutableStateOf<ChessMove?>(null) }
+    var drawMove by remember { mutableStateOf<ChessMove?>(null) }
+    val aiTurn = state.winner == null && !state.isDraw && state.isVsAI && state.currentPlayer == state.aiColor
+    LaunchedEffect(gameVersion, state.board, aiTurn, state.difficulty) {
+        if (!aiTurn) {
+            state = state.copy(isThinking = false)
+            return@LaunchedEffect
         }
+        val position = state
+        val version = gameVersion
+        state = state.copy(isThinking = true)
+        delay(600)
+        val move = withContext(Dispatchers.Default) {
+            val context = coroutineContext
+            engine.getBestChessMove(position) { context.ensureActive() }
+        }
+        if (gameVersion == version && state.board === position.board && state.isVsAI &&
+            state.currentPlayer == state.aiColor && state.difficulty == position.difficulty) {
+            val active = state.copy(isThinking = false)
+            state = if (move != null) engine.makeMove(active, move) else active
+        }
+    }
+
+    promotion?.let { move ->
+        AlertDialog(
+            onDismissRequest = { promotion = null },
+            title = { Text("选择升变棋子") },
+            confirmButton = {
+                for ((type, label) in listOf(ChessPieceType.QUEEN to "后", ChessPieceType.ROOK to "车",
+                    ChessPieceType.BISHOP to "象", ChessPieceType.KNIGHT to "马")) {
+                    TextButton(onClick = {
+                        state = engine.makeMove(state, move.copy(promotion = type))
+                        promotion = null
+                    }) { Text(label) }
+                }
+            }
+        )
+    }
+
+    drawMove?.let { move ->
+        AlertDialog(
+            onDismissRequest = { drawMove = null },
+            title = { Text("这一步可用于申请和棋") },
+            confirmButton = {
+                TextButton(onClick = {
+                    state = engine.claimDrawWith(state, move)
+                    drawMove = null
+                }) { Text("申请和棋") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    state = engine.makeMove(state, move)
+                    drawMove = null
+                }) { Text("继续走棋") }
+            }
+        )
     }
 
     if (showResetDialog) {
         GlassConfirmDialog(
             title = "重新开始",
             message = "确定要重置当前棋局吗？",
-            onConfirm = { state = ChessState(isVsAI = state.isVsAI, aiColor = state.aiColor, difficulty = state.difficulty) },
+            onConfirm = {
+                gameVersion++
+                promotion = null
+                drawMove = null
+                state = ChessState(isVsAI = state.isVsAI, aiColor = state.aiColor, difficulty = state.difficulty)
+            },
             onDismiss = { showResetDialog = false }
         )
     }
@@ -112,7 +162,17 @@ fun ChessScreen(onBack: () -> Unit) {
                                                 }
                                             } else {
                                                 if (state.validMoves.contains(pos)) {
-                                                    state = engine.makeMove(state, state.selectedPosition!!, pos)
+                                                    val from = state.selectedPosition!!
+                                                    if (state.board[from]?.type == ChessPieceType.PAWN && (pos.row == 0 || pos.row == 7)) {
+                                                        promotion = ChessMove(from, pos)
+                                                    } else {
+                                                        val move = ChessMove(from, pos)
+                                                        if (!state.canClaimDraw && engine.canClaimDrawWith(state, move)) {
+                                                            drawMove = move
+                                                        } else {
+                                                            state = engine.makeMove(state, move)
+                                                        }
+                                                    }
                                                 } else {
                                                     state = state.copy(selectedPosition = null, validMoves = emptyList())
                                                 }
@@ -127,9 +187,12 @@ fun ChessScreen(onBack: () -> Unit) {
 
                 Spacer(modifier = Modifier.height(20.dp))
                 
+                if (state.canClaimDraw && !aiTurn) {
+                    TextButton(onClick = { state = engine.claimDraw(state) }) { Text("申请和棋") }
+                }
                 ChessControlPanel(
                     state = state,
-                    onStateChange = { state = it }
+                    onStateChange = { state = it.copy(selectedPosition = null, validMoves = emptyList()) }
                 )
             }
             Spacer(modifier = Modifier.navigationBarsPadding())
@@ -277,7 +340,6 @@ fun ChessControlPanel(state: ChessState, onStateChange: (ChessState) -> Unit) {
         ) {
             Column {
                 Text("AI 对战", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("已开启顶尖搜索优化", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
             }
             Switch(
                 checked = state.isVsAI,
