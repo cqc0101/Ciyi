@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamecollection.ui.DeepBlueEnd
+import com.cqc.ui.theme.CiyiColors
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassConfirmDialog
 import com.gamecollection.ui.GlassWhite
@@ -47,7 +48,7 @@ fun SchulteScreen(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd, Color.Black)))
+            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd)))
     ) {
         // Decorative background elements
         Box(
@@ -94,7 +95,7 @@ fun SchulteScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             "点击开始挑战",
-                            color = Color.White,
+                            color = CiyiColors.ink,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -136,10 +137,10 @@ fun SchulteScreen(onBack: () -> Unit) {
                     Spacer(modifier = Modifier.height(24.dp))
                     Button(
                         onClick = { reset() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Cyan.copy(alpha = 0.3f)),
+                        colors = ButtonDefaults.buttonColors(containerColor = CiyiColors.accent.copy(alpha = 0.3f)),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("再来一局", color = Color.White)
+                        Text("再来一局", color = CiyiColors.ink)
                     }
                 }
             }
@@ -164,14 +165,14 @@ fun SchulteSizeSelector(selectedSize: Int, onSizeSelected: (Int) -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) Color.Cyan.copy(alpha = 0.2f) else Color.Transparent)
+                    .background(if (isSelected) CiyiColors.accent.copy(alpha = 0.2f) else Color.Transparent)
                     .clickable { onSizeSelected(size) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "${size}x${size}",
-                    color = if (isSelected) Color.Cyan else Color.White,
+                    color = if (isSelected) CiyiColors.accent else CiyiColors.ink,
                     fontSize = 14.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                 )
@@ -191,7 +192,7 @@ fun SchulteCell(
             .aspectRatio(1f)
             .clickable { onClick() },
         color = when {
-            isDone -> Color.White.copy(alpha = 0.1f)
+            isDone -> CiyiColors.line
             else -> GlassWhite
         },
         shape = RoundedCornerShape(12.dp)
@@ -199,7 +200,7 @@ fun SchulteCell(
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = number.toString(),
-                color = if (isDone) Color.White.copy(alpha = 0.3f) else Color.White,
+                color = if (isDone) CiyiColors.ink.copy(alpha = 0.3f) else CiyiColors.ink,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -236,7 +237,7 @@ fun SchulteHeader(onBack: () -> Unit, onReset: () -> Unit, isGameRunning: Boolea
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.4f))
+            .background(CiyiColors.surface)
     ) {
         Spacer(Modifier.height(50.dp))
         Row(
@@ -251,17 +252,17 @@ fun SchulteHeader(onBack: () -> Unit, onReset: () -> Unit, isGameRunning: Boolea
                 onClick = { if (isGameRunning) showBackConfirm = true else onBack() },
                 modifier = Modifier.background(GlassWhite, CircleShape)
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = CiyiColors.ink)
             }
-            Text("舒尔特方块", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("舒尔特方块", color = CiyiColors.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             IconButton(
                 onClick = { if (isGameRunning) showResetConfirm = true else onReset() },
                 modifier = Modifier.background(GlassWhite, CircleShape)
             ) {
-                Icon(Icons.Default.Refresh, null, tint = Color.White)
+                Icon(Icons.Default.Refresh, null, tint = CiyiColors.ink)
             }
         }
-        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+        HorizontalDivider(color = CiyiColors.ink.copy(alpha = 0.1f))
     }
 }
 
@@ -283,12 +284,12 @@ fun SchulteStatusCard(state: SchulteState, logic: SchulteLogic) {
             Column {
                 Text(
                     text = "当前数字",
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = CiyiColors.quiet,
                     fontSize = 12.sp
                 )
                 Text(
                     text = if (state.gameState == SchulteGameState.FINISHED) "完成！" else state.nextNumber.toString(),
-                    color = Color.Cyan,
+                    color = CiyiColors.accent,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -297,7 +298,7 @@ fun SchulteStatusCard(state: SchulteState, logic: SchulteLogic) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = if (state.bestTime > 0) "最高纪录: ${String.format(Locale.getDefault(), "%.2f s", state.bestTime / 1000f)}" else "计时",
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = CiyiColors.quiet,
                     fontSize = 12.sp
                 )
                 SchulteTimer(state, logic)
@@ -321,7 +322,7 @@ private fun SchulteTimer(state: SchulteState, logic: SchulteLogic) {
     val elapsed = if (state.gameState == SchulteGameState.RUNNING) runningTime else logic.elapsed(state)
     Text(
         text = String.format(Locale.getDefault(), "%.2f s", elapsed / 1000f),
-        color = Color.White,
+        color = CiyiColors.ink,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = FontFamily.Monospace

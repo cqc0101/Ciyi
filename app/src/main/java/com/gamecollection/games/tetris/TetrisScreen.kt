@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamecollection.ui.DeepBlueEnd
+import com.cqc.ui.theme.CiyiColors
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
 import com.gamecollection.ui.GlassConfirmDialog
@@ -69,7 +70,7 @@ fun TetrisScreen(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd, Color.Black)))
+            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd)))
     ) {
         Box(
             modifier = Modifier
@@ -122,7 +123,7 @@ fun TetrisScreen(onBack: () -> Unit) {
                         Icon(
                             if (state.isPaused) Icons.Default.PlayArrow else Icons.Default.Info,
                             null, 
-                            tint = Color.White
+                            tint = CiyiColors.ink
                         )
                     }
                 }
@@ -143,15 +144,15 @@ fun TetrisScreen(onBack: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.7f))
+                    .background(CiyiColors.surface)
                     .clickable { state = logic.startNewGame() },
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("游戏结束", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                    Text("最终得分: ${state.score}", color = Color.Cyan, fontSize = 24.sp)
+                    Text("游戏结束", color = CiyiColors.ink, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                    Text("最终得分: ${state.score}", color = CiyiColors.accent, fontSize = 24.sp)
                     Spacer(modifier = Modifier.height(24.dp))
-                    Text("点击屏幕重新开始", color = Color.White.copy(alpha = 0.6f))
+                    Text("点击屏幕重新开始", color = CiyiColors.quiet)
                 }
             }
         }
@@ -187,7 +188,7 @@ fun TetrisBoard(state: TetrisState, rows: Int, cols: Int, logic: TetrisLogic) {
                         pieceColor != null -> pieceColor
                         currentPieceColor != null -> currentPieceColor
                         isGhost && ghostPiece != null -> ghostPiece.type.color.copy(alpha = 0.2f)
-                        else -> Color.White.copy(alpha = 0.05f)
+                        else -> CiyiColors.subtle
                     }
                     
                     Box(
@@ -232,12 +233,12 @@ fun TetrisControls(onLeft: () -> Unit, onRight: () -> Unit, onRotate: () -> Unit
             modifier = Modifier
                 .size(70.dp)
                 .clickable { onRotate() },
-            color = Color.Cyan.copy(alpha = 0.2f),
+            color = CiyiColors.accent.copy(alpha = 0.2f),
             shape = CircleShape,
-            border = androidx.compose.foundation.BorderStroke(2.dp, Color.Cyan)
+            border = androidx.compose.foundation.BorderStroke(2.dp, CiyiColors.accent)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Refresh, null, tint = Color.Cyan, modifier = Modifier.size(32.dp))
+                Icon(Icons.Default.Refresh, null, tint = CiyiColors.accent, modifier = Modifier.size(32.dp))
             }
         }
     }
@@ -254,7 +255,7 @@ fun ControlBtn(icon: ImageVector, onClick: () -> Unit) {
         border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(32.dp))
+            Icon(icon, null, tint = CiyiColors.ink, modifier = Modifier.size(32.dp))
         }
     }
 }
@@ -270,8 +271,8 @@ fun TetrisInfoCard(title: String, value: String) {
             modifier = Modifier.padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(title, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-            Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = CiyiColors.quiet, fontSize = 12.sp)
+            Text(value, color = CiyiColors.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -287,7 +288,7 @@ fun TetrisNextPieceCard(type: TetrisPieceType) {
             modifier = Modifier.padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("下一块", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+            Text("下一块", color = CiyiColors.quiet, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(8.dp))
             Box(modifier = Modifier.size(60.dp), contentAlignment = Alignment.Center) {
                 Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -320,7 +321,7 @@ fun TetrisHeader(onBack: () -> Unit, onReset: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.4f))
+            .background(CiyiColors.surface)
     ) {
         Spacer(Modifier.height(50.dp))
         Row(
@@ -332,13 +333,13 @@ fun TetrisHeader(onBack: () -> Unit, onReset: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onBack, modifier = Modifier.background(GlassWhite, CircleShape)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = CiyiColors.ink)
             }
-            Text("俄罗斯方块", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("俄罗斯方块", color = CiyiColors.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             IconButton(onClick = onReset, modifier = Modifier.background(GlassWhite, CircleShape)) {
-                Icon(Icons.Default.Refresh, null, tint = Color.White)
+                Icon(Icons.Default.Refresh, null, tint = CiyiColors.ink)
             }
         }
-        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+        HorizontalDivider(color = CiyiColors.ink.copy(alpha = 0.1f))
     }
 }

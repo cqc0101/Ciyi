@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamecollection.ui.DeepBlueEnd
+import com.cqc.ui.theme.CiyiColors
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
 import com.gamecollection.ui.GlassConfirmDialog
@@ -39,6 +40,7 @@ import kotlinx.coroutines.withContext
 fun GomokuScreen(onBack: () -> Unit) {
     var state by remember { mutableStateOf(GomokuState()) }
     var showResetDialog by remember { mutableStateOf(false) }
+    val p = CiyiColors
     val engine = remember { GomokuEngine() }
     var gameVersion by remember { mutableIntStateOf(0) }
 
@@ -119,7 +121,7 @@ fun GomokuScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(DeepBlueStart, DeepBlueEnd, Color.Black)
+                    listOf(DeepBlueStart, DeepBlueEnd)
                 )
             )
     ) {
@@ -162,7 +164,7 @@ fun GomokuScreen(onBack: () -> Unit) {
                         .clip(RoundedCornerShape(24.dp))
                         .background(GlassWhite)
                         .padding(8.dp)
-                        .background(Color(0xCC1A1A1A), RoundedCornerShape(16.dp))
+                        .background(CiyiColors.subtle, RoundedCornerShape(16.dp))
                 ) {
                     val boardWidth = this.maxWidth
                     val stepDp = boardWidth / 15f
@@ -189,7 +191,7 @@ fun GomokuScreen(onBack: () -> Unit) {
                                 }
                             }
                     ) {
-                        drawGomokuBoard(state, size.width / 15f)
+                        drawGomokuBoard(state, size.width / 15f, p.quiet, p.accent)
                     }
 
                     val pending = state.pendingMove
@@ -206,7 +208,7 @@ fun GomokuScreen(onBack: () -> Unit) {
                                     y = stepDp * r + stepDp * 0.05f
                                 )
                                 .size(stepDp * 0.9f)
-                                .background(Color.Cyan.copy(alpha = 0.2f), CircleShape)
+                                .background(CiyiColors.accent.copy(alpha = 0.2f), CircleShape)
                                 .clickable(enabled = canClick) {
                                     commitMove(r, c)
                                 },
@@ -215,7 +217,7 @@ fun GomokuScreen(onBack: () -> Unit) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = Color.Cyan,
+                                tint = CiyiColors.accent,
                                 modifier = Modifier.size(stepDp * 0.6f)
                             )
                         }
@@ -237,19 +239,21 @@ fun GomokuScreen(onBack: () -> Unit) {
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGomokuBoard(
     state: GomokuState,
-    stepPx: Float
+    stepPx: Float,
+    grid: Color,
+    accent: Color
 ) {
     for (i in 0 until 15) {
         val pos = i * stepPx + stepPx / 2f
 
         drawLine(
-            Color.White.copy(alpha = 0.35f),
+            grid.copy(alpha = 0.42f),
             Offset(pos, stepPx / 2f),
             Offset(pos, size.width - stepPx / 2f)
         )
 
         drawLine(
-            Color.White.copy(alpha = 0.35f),
+            grid.copy(alpha = 0.42f),
             Offset(stepPx / 2f, pos),
             Offset(size.width - stepPx / 2f, pos)
         )
@@ -279,7 +283,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGomokuBoard(
         drawPiece(state.currentPlayer, center, stepPx, 0.5f)
 
         drawCircle(
-            Color.Cyan.copy(alpha = 0.5f),
+            accent.copy(alpha = 0.5f),
             radius = stepPx * 0.48f,
             center = center,
             style = Stroke(1.dp.toPx())
@@ -288,7 +292,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGomokuBoard(
 
     state.lastMove?.let { (r, c) ->
         drawCircle(
-            Color.Cyan.copy(alpha = 0.8f),
+            accent.copy(alpha = 0.8f),
             radius = stepPx * 0.48f,
             center = Offset(
                 c * stepPx + stepPx / 2f,
@@ -359,7 +363,7 @@ fun GomokuHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.4f))
+            .background(CiyiColors.surface)
     ) {
         Row(
             modifier = Modifier
@@ -377,13 +381,13 @@ fun GomokuHeader(
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = null,
-                    tint = Color.White
+                    tint = CiyiColors.ink
                 )
             }
 
             Text(
                 "五子棋对弈",
-                color = Color.White,
+                color = CiyiColors.ink,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -413,7 +417,7 @@ fun GomokuHeader(
                     Icon(
                         Icons.Default.Refresh,
                         contentDescription = null,
-                        tint = Color.White
+                        tint = CiyiColors.ink
                     )
                 }
             }
@@ -464,7 +468,7 @@ fun StatusCard(state: GomokuState) {
 
             Text(
                 text,
-                color = if (state.winner != null) Color(0xFFFFD700) else Color.White,
+                color = if (state.winner != null) Color(0xFFFFD700) else CiyiColors.ink,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -487,21 +491,21 @@ fun ControlPanel(state: GomokuState, onStateChange: (GomokuState) -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text("AI 对战", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("挑战智能算法", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+                Text("AI 对战", color = CiyiColors.ink, fontWeight = FontWeight.Bold)
+                Text("挑战智能算法", color = CiyiColors.quiet, fontSize = 12.sp)
             }
 
             Switch(
                 checked = state.isVsAI,
                 onCheckedChange = { onStateChange(state.copy(isVsAI = it)) },
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.Cyan)
+                colors = SwitchDefaults.colors(checkedThumbColor = CiyiColors.accent)
             )
         }
 
         if (state.isVsAI) {
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 12.dp),
-                color = Color.White.copy(alpha = 0.1f)
+                color = CiyiColors.ink.copy(alpha = 0.1f)
             )
 
             Row(
@@ -524,7 +528,7 @@ fun ControlPanel(state: GomokuState, onStateChange: (GomokuState) -> Unit) {
                         Text(
                             "难度: ${state.difficulty.label}",
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            color = Color.White,
+                            color = CiyiColors.ink,
                             fontSize = 12.sp
                         )
                     }
@@ -532,14 +536,14 @@ fun ControlPanel(state: GomokuState, onStateChange: (GomokuState) -> Unit) {
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        modifier = Modifier.background(Color(0xE61A1A1A))
+                        modifier = Modifier.background(CiyiColors.surface)
                     ) {
                         Difficulty.entries.forEach { diff ->
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         diff.label,
-                                        color = if (state.difficulty == diff) Color.Cyan else Color.White
+                                        color = if (state.difficulty == diff) CiyiColors.accent else Color.White
                                     )
                                 },
                                 onClick = {
@@ -567,7 +571,7 @@ fun ControlPanel(state: GomokuState, onStateChange: (GomokuState) -> Unit) {
                     Text(
                         "AI执: ${if (state.aiPiece == Piece.BLACK) "黑" else "白"}",
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        color = Color.White,
+                        color = CiyiColors.ink,
                         fontSize = 12.sp
                     )
                 }

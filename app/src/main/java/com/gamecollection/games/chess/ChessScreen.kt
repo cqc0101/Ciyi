@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamecollection.ui.DeepBlueEnd
+import com.cqc.ui.theme.CiyiColors
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassConfirmDialog
 import com.gamecollection.ui.GlassWhite
@@ -110,7 +111,7 @@ fun ChessScreen(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd, Color.Black)))
+            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd)))
     ) {
         Box(
             modifier = Modifier
@@ -209,13 +210,13 @@ fun RowScope.ChessCell(
     onClick: () -> Unit
 ) {
     val isDark = (position.row + position.col) % 2 != 0
-    val baseColor = if (isDark) Color.White.copy(alpha = 0.05f) else Color.Transparent
+    val baseColor = if (isDark) CiyiColors.line else CiyiColors.card
 
     Box(
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
-            .background(if (isSelected) Color.Cyan.copy(alpha = 0.2f) else baseColor)
+            .background(if (isSelected) CiyiColors.accent.copy(alpha = 0.2f) else baseColor)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -223,7 +224,7 @@ fun RowScope.ChessCell(
             Box(
                 modifier = Modifier
                     .size(10.dp)
-                    .background(Color.Cyan.copy(alpha = 0.4f), CircleShape)
+                    .background(CiyiColors.accent.copy(alpha = 0.4f), CircleShape)
             )
         }
         
@@ -231,7 +232,11 @@ fun RowScope.ChessCell(
             Text(
                 text = getPieceSymbol(piece),
                 fontSize = 34.sp,
-                color = if (piece.color == ChessPieceColor.WHITE) Color.White else Color.Black.copy(alpha = 0.9f)
+                color = if (piece.color == ChessPieceColor.WHITE) Color.White else Color.Black,
+                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(
+                    if (piece.color == ChessPieceColor.WHITE) Color.Black else Color.White,
+                    blurRadius = 3f
+                ))
             )
         }
     }
@@ -263,7 +268,7 @@ fun ChessHeader(onBack: () -> Unit, onReset: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.4f))
+            .background(CiyiColors.surface)
     ) {
         Spacer(Modifier.height(50.dp))
         Row(
@@ -275,14 +280,14 @@ fun ChessHeader(onBack: () -> Unit, onReset: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onBack, modifier = Modifier.background(GlassWhite, CircleShape)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = CiyiColors.ink)
             }
-            Text("国际象棋", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("国际象棋", color = CiyiColors.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             IconButton(onClick = onReset, modifier = Modifier.background(GlassWhite, CircleShape)) {
-                Icon(Icons.Default.Refresh, null, tint = Color.White)
+                Icon(Icons.Default.Refresh, null, tint = CiyiColors.ink)
             }
         }
-        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+        HorizontalDivider(color = CiyiColors.ink.copy(alpha = 0.1f))
     }
 }
 
@@ -301,8 +306,8 @@ fun ChessStatusCard(state: ChessState) {
             val statusColor = when {
                 state.winner != null -> Color.Yellow
                 state.isDraw -> Color.Gray
-                state.isCheck -> Color.Red
-                state.currentPlayer == ChessPieceColor.WHITE -> Color.White
+                state.isCheck -> CiyiColors.danger
+                state.currentPlayer == ChessPieceColor.WHITE -> CiyiColors.ink
                 else -> Color.Gray
             }
             Box(modifier = Modifier.size(12.dp).background(statusColor, CircleShape))
@@ -316,7 +321,7 @@ fun ChessStatusCard(state: ChessState) {
                     state.currentPlayer == ChessPieceColor.WHITE -> "白方回合"
                     else -> "黑方回合"
                 },
-                color = Color.White,
+                color = CiyiColors.ink,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -339,17 +344,17 @@ fun ChessControlPanel(state: ChessState, onStateChange: (ChessState) -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text("AI 对战", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("AI 对战", color = CiyiColors.ink, fontWeight = FontWeight.Bold)
             }
             Switch(
                 checked = state.isVsAI,
                 onCheckedChange = { onStateChange(state.copy(isVsAI = it)) },
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.Cyan)
+                colors = SwitchDefaults.colors(checkedThumbColor = CiyiColors.accent)
             )
         }
 
         if (state.isVsAI) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color.White.copy(alpha = 0.1f))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = CiyiColors.ink.copy(alpha = 0.1f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -361,23 +366,23 @@ fun ChessControlPanel(state: ChessState, onStateChange: (ChessState) -> Unit) {
                         modifier = Modifier.clickable { showMenu = true },
                         color = GlassWhite,
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f))
+                        border = androidx.compose.foundation.BorderStroke(0.5.dp, CiyiColors.line)
                     ) {
                         Text(
                             "难度: ${state.difficulty.label}",
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            color = Color.White,
+                            color = CiyiColors.ink,
                             fontSize = 12.sp
                         )
                     }
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        modifier = Modifier.background(Color(0xE61A1A1A))
+                        modifier = Modifier.background(CiyiColors.surface)
                     ) {
                         ChessDifficulty.values().forEach { diff ->
                             DropdownMenuItem(
-                                text = { Text(diff.label, color = if (state.difficulty == diff) Color.Cyan else Color.White) },
+                                text = { Text(diff.label, color = if (state.difficulty == diff) CiyiColors.accent else CiyiColors.ink) },
                                 onClick = { onStateChange(state.copy(difficulty = diff)); showMenu = false }
                             )
                         }
@@ -390,12 +395,12 @@ fun ChessControlPanel(state: ChessState, onStateChange: (ChessState) -> Unit) {
                     },
                     color = GlassWhite,
                     shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f))
+                    border = androidx.compose.foundation.BorderStroke(0.5.dp, CiyiColors.line)
                 ) {
                     Text(
                         "AI执: ${if (state.aiColor == ChessPieceColor.BLACK) "黑" else "白"}",
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        color = Color.White,
+                        color = CiyiColors.ink,
                         fontSize = 12.sp
                     )
                 }

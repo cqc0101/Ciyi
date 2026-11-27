@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamecollection.ui.DeepBlueEnd
+import com.cqc.ui.theme.CiyiColors
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
 import com.gamecollection.ui.GlassConfirmDialog
@@ -83,7 +84,7 @@ fun NumPuzzleScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(DeepBlueStart, DeepBlueEnd, Color.Black)
+                    listOf(DeepBlueStart, DeepBlueEnd)
                 )
             )
     ) {
@@ -241,9 +242,9 @@ fun NumberTile(value: Int, isHint: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.1f))
+            .background(CiyiColors.line)
             .then(
-                if (isHint) Modifier.border(2.dp, Color.Cyan.copy(alpha = hintAlpha), RoundedCornerShape(12.dp))
+                if (isHint) Modifier.border(2.dp, CiyiColors.accent.copy(alpha = hintAlpha), RoundedCornerShape(12.dp))
                 else Modifier
             )
             .clickable { onClick() }
@@ -251,7 +252,7 @@ fun NumberTile(value: Int, isHint: Boolean, onClick: () -> Unit) {
             .background(
                 brush = Brush.linearGradient(
                     listOf(
-                        if (isHint) Color.Cyan.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.2f),
+                        if (isHint) CiyiColors.accent.copy(alpha = 0.3f) else CiyiColors.ink.copy(alpha = 0.2f),
                         Color.Transparent
                     )
                 ),
@@ -261,7 +262,7 @@ fun NumberTile(value: Int, isHint: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = value.toString(),
-            color = if (isHint) Color.Cyan else Color.White,
+            color = if (isHint) CiyiColors.accent else CiyiColors.ink,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
         )
@@ -273,7 +274,7 @@ fun NumPuzzleHeader(onBack: () -> Unit, onReset: () -> Unit, onHint: () -> Unit,
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.4f))
+            .background(CiyiColors.surface)
     ) {
         // 强制占据 50dp 的空间作为状态栏避让（物理隔离）
         Spacer(Modifier.height(50.dp))
@@ -290,10 +291,10 @@ fun NumPuzzleHeader(onBack: () -> Unit, onReset: () -> Unit, onHint: () -> Unit,
                 onClick = onBack,
                 modifier = Modifier.background(GlassWhite, CircleShape)
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = CiyiColors.ink)
             }
 
-            Text("数字华容道", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("数字华容道", color = CiyiColors.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
             Row {
                 IconButton(
@@ -301,7 +302,7 @@ fun NumPuzzleHeader(onBack: () -> Unit, onReset: () -> Unit, onHint: () -> Unit,
                     enabled = isHintEnabled,
                     modifier = Modifier.background(if (isHintEnabled) GlassWhite else Color.Transparent, CircleShape)
                 ) {
-                    Icon(Icons.Default.Info, null, tint = if (isHintEnabled) Color.Cyan else Color.White.copy(alpha = 0.2f))
+                    Icon(Icons.Default.Info, null, tint = if (isHintEnabled) CiyiColors.accent else CiyiColors.ink.copy(alpha = 0.2f))
                 }
                 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -310,12 +311,12 @@ fun NumPuzzleHeader(onBack: () -> Unit, onReset: () -> Unit, onHint: () -> Unit,
                     onClick = onReset,
                     modifier = Modifier.background(GlassWhite, CircleShape)
                 ) {
-                    Icon(Icons.Default.Refresh, null, tint = Color.White)
+                    Icon(Icons.Default.Refresh, null, tint = CiyiColors.ink)
                 }
             }
         }
         
-        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+        HorizontalDivider(color = CiyiColors.ink.copy(alpha = 0.1f))
     }
 }
 
@@ -335,20 +336,20 @@ fun NumPuzzleStatusCard(state: NumPuzzleState) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("步数", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                Text("${state.moves}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("步数", color = CiyiColors.quiet, fontSize = 12.sp)
+                Text("${state.moves}", color = CiyiColors.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             
-            Box(modifier = Modifier.size(1.dp, 30.dp).background(Color.White.copy(alpha = 0.1f)))
+            Box(modifier = Modifier.size(1.dp, 30.dp).background(CiyiColors.line))
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("用时", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                Text("用时", color = CiyiColors.quiet, fontSize = 12.sp)
                 val timeSec = if (state.startTime == 0L) 0 else (state.currentTime - state.startTime) / 1000
-                Text("${timeSec}s", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("${timeSec}s", color = CiyiColors.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
 
             if (state.isSolved) {
-                Box(modifier = Modifier.size(1.dp, 30.dp).background(Color.White.copy(alpha = 0.1f)))
+                Box(modifier = Modifier.size(1.dp, 30.dp).background(CiyiColors.line))
                 Text("已完成!", color = Color(0xFFFFD700), fontWeight = FontWeight.ExtraBold)
             }
         }
@@ -364,7 +365,7 @@ fun ControlPanel(size: Int, onSizeChange: (Int) -> Unit) {
             .background(GlassWhite)
             .padding(16.dp)
     ) {
-        Text("关卡难度", color = Color.White, fontWeight = FontWeight.Bold)
+        Text("关卡难度", color = CiyiColors.ink, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -376,17 +377,17 @@ fun ControlPanel(size: Int, onSizeChange: (Int) -> Unit) {
                     modifier = Modifier
                         .weight(1f)
                         .clickable { onSizeChange(s) },
-                    color = if (selected) Color.White.copy(alpha = 0.2f) else GlassWhite,
+                    color = if (selected) CiyiColors.ink.copy(alpha = 0.2f) else GlassWhite,
                     shape = RoundedCornerShape(12.dp),
                     border = androidx.compose.foundation.BorderStroke(
                         0.5.dp,
-                        if (selected) Color.Cyan else Color.White.copy(alpha = 0.1f)
+                        if (selected) CiyiColors.accent else CiyiColors.line
                     )
                 ) {
                     Text(
                         "${s}x${s}",
                         modifier = Modifier.padding(vertical = 10.dp),
-                        color = if (selected) Color.Cyan else Color.White,
+                        color = if (selected) CiyiColors.accent else CiyiColors.ink,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                     )

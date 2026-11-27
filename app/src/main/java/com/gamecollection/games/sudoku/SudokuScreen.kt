@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamecollection.ui.DeepBlueEnd
+import com.cqc.ui.theme.CiyiColors
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
 import com.gamecollection.ui.GlassConfirmDialog
@@ -85,7 +86,7 @@ fun SudokuScreen(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd, Color.Black)))
+            .background(Brush.verticalGradient(listOf(DeepBlueStart, DeepBlueEnd)))
     ) {
         // Decorative background
         Box(
@@ -111,7 +112,7 @@ fun SudokuScreen(onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (isGenerating) {
-                    CircularProgressIndicator(modifier = Modifier.padding(24.dp), color = Color.Cyan)
+                    CircularProgressIndicator(modifier = Modifier.padding(24.dp), color = CiyiColors.accent)
                 } else {
                     SudokuStatusCard(state)
                     Spacer(modifier = Modifier.height(10.dp))
@@ -138,10 +139,10 @@ fun SudokuScreen(onBack: () -> Unit) {
                     Spacer(modifier = Modifier.height(20.dp))
                     Button(
                         onClick = { isGenerating = true; generation++ },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Cyan.copy(alpha = 0.3f)),
+                        colors = ButtonDefaults.buttonColors(containerColor = CiyiColors.accent.copy(alpha = 0.3f)),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(if (state.isComplete) "再来一局" else "重新挑战", color = Color.White)
+                        Text(if (state.isComplete) "再来一局" else "重新挑战", color = CiyiColors.ink)
                     }
                 }
             }
@@ -178,20 +179,20 @@ fun SudokuBoard(state: SudokuState, onCellClick: (Int, Int) -> Unit) {
             }
         }
         
-        // Block boundaries
+        val gridLine = CiyiColors.ink.copy(alpha = 0.3f)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val boardSize = size.width
             val step = boardSize / 9f
             for (i in 1..2) {
                 val pos = i * 3 * step
                 drawLine(
-                    color = Color.White.copy(alpha = 0.3f),
+                    color = gridLine,
                     start = Offset(pos, 0f),
                     end = Offset(pos, size.height),
                     strokeWidth = 2.dp.toPx()
                 )
                 drawLine(
-                    color = Color.White.copy(alpha = 0.3f),
+                    color = gridLine,
                     start = Offset(0f, pos),
                     end = Offset(size.width, pos),
                     strokeWidth = 2.dp.toPx()
@@ -210,9 +211,9 @@ fun RowScope.SudokuCellView(
     onClick: () -> Unit
 ) {
     val bgColor = when {
-        isSelected -> Color.Cyan.copy(alpha = 0.3f)
-        isSameNumber -> Color.Cyan.copy(alpha = 0.15f)
-        isHighlighted -> Color.White.copy(alpha = 0.05f)
+        isSelected -> CiyiColors.accent.copy(alpha = 0.3f)
+        isSameNumber -> CiyiColors.accent.copy(alpha = 0.15f)
+        isHighlighted -> CiyiColors.line
         else -> Color.Transparent
     }
 
@@ -221,7 +222,7 @@ fun RowScope.SudokuCellView(
             .weight(1f)
             .fillMaxHeight()
             .background(bgColor)
-            .border(0.2.dp, Color.White.copy(alpha = 0.1f))
+            .border(0.2.dp, CiyiColors.line)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -229,9 +230,9 @@ fun RowScope.SudokuCellView(
             Text(
                 text = cell.userInput.toString(),
                 color = when {
-                    cell.isFixed -> Color.White
-                    cell.isError -> Color.Red
-                    else -> Color.Cyan
+                    cell.isFixed -> CiyiColors.ink
+                    cell.isError -> CiyiColors.danger
+                    else -> CiyiColors.accent
                 },
                 fontSize = 22.sp,
                 fontWeight = if (cell.isFixed) FontWeight.Bold else FontWeight.Normal
@@ -245,7 +246,7 @@ fun RowScope.SudokuCellView(
                     val c = (n - 1) % 3
                     Text(
                         text = n.toString(),
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = CiyiColors.quiet,
                         fontSize = 9.sp,
                         modifier = Modifier.align(
                             when {
@@ -306,12 +307,12 @@ fun SudokuNumPad(onNumberClick: (Int) -> Unit, isNoteMode: Boolean) {
                     .weight(1f)
                     .height(54.dp)
                     .clickable { onNumberClick(0) },
-                color = Color.Red.copy(alpha = 0.15f),
+                color = CiyiColors.danger.copy(alpha = 0.15f),
                 shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.Red.copy(alpha = 0.3f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, CiyiColors.danger.copy(alpha = 0.3f))
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("清除", color = Color.Red, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("清除", color = CiyiColors.danger, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -324,17 +325,17 @@ fun NumPadButton(text: String, onClick: () -> Unit, modifier: Modifier, isNoteMo
         modifier = modifier
             .height(54.dp)
             .clickable { onClick() },
-        color = if (isNoteMode) Color.Cyan.copy(alpha = 0.2f) else GlassWhite,
+        color = if (isNoteMode) CiyiColors.accent.copy(alpha = 0.2f) else GlassWhite,
         shape = RoundedCornerShape(16.dp),
         border = androidx.compose.foundation.BorderStroke(
             1.dp, 
-            if (isNoteMode) Color.Cyan.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.1f)
+            if (isNoteMode) CiyiColors.accent.copy(alpha = 0.4f) else CiyiColors.line
         )
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = text, 
-                color = if (isNoteMode) Color.Cyan else Color.White, 
+                color = if (isNoteMode) CiyiColors.accent else CiyiColors.ink, 
                 fontSize = 20.sp, 
                 fontWeight = FontWeight.Bold
             )
@@ -358,14 +359,14 @@ fun SudokuDifficultySelector(selected: SudokuDifficulty, onSelect: (SudokuDiffic
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) Color.Cyan.copy(alpha = 0.2f) else Color.Transparent)
+                    .background(if (isSelected) CiyiColors.accent.copy(alpha = 0.2f) else Color.Transparent)
                     .clickable { onSelect(diff) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = diff.label,
-                    color = if (isSelected) Color.Cyan else Color.White,
+                    color = if (isSelected) CiyiColors.accent else CiyiColors.ink,
                     fontSize = 14.sp
                 )
             }
@@ -378,7 +379,7 @@ fun SudokuHeader(onBack: () -> Unit, onReset: () -> Unit, isNoteMode: Boolean, o
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.4f))
+            .background(CiyiColors.surface)
     ) {
         Spacer(Modifier.height(50.dp))
         Row(
@@ -390,24 +391,24 @@ fun SudokuHeader(onBack: () -> Unit, onReset: () -> Unit, isNoteMode: Boolean, o
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onBack, modifier = Modifier.background(GlassWhite, CircleShape)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = CiyiColors.ink)
             }
-            Text("数独解谜", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("数独解谜", color = CiyiColors.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             
             Row {
                 IconButton(
                     onClick = onToggleNoteMode, 
-                    modifier = Modifier.background(if (isNoteMode) Color.Cyan.copy(alpha = 0.2f) else GlassWhite, CircleShape)
+                    modifier = Modifier.background(if (isNoteMode) CiyiColors.accent.copy(alpha = 0.2f) else GlassWhite, CircleShape)
                 ) {
-                    Icon(Icons.Default.Edit, null, tint = if (isNoteMode) Color.Cyan else Color.White)
+                    Icon(Icons.Default.Edit, null, tint = if (isNoteMode) CiyiColors.accent else CiyiColors.ink)
                 }
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = onReset, modifier = Modifier.background(GlassWhite, CircleShape)) {
-                    Icon(Icons.Default.Refresh, null, tint = Color.White)
+                    Icon(Icons.Default.Refresh, null, tint = CiyiColors.ink)
                 }
             }
         }
-        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+        HorizontalDivider(color = CiyiColors.ink.copy(alpha = 0.1f))
     }
 }
 
@@ -427,10 +428,10 @@ fun SudokuStatusCard(state: SudokuState) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("错误次数", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                Text("错误次数", color = CiyiColors.quiet, fontSize = 12.sp)
                 Text(
                     text = "${state.errors}/5",
-                    color = if (state.errors >= 5) Color.Red else Color.White,
+                    color = if (state.errors >= 5) CiyiColors.danger else CiyiColors.ink,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -444,15 +445,15 @@ fun SudokuStatusCard(state: SudokuState) {
                         else -> "正在挑战"
                     },
                     color = when {
-                        state.isComplete -> Color.Cyan
-                        state.isGameOver -> Color.Red
-                        else -> Color.White.copy(alpha = 0.6f)
+                        state.isComplete -> CiyiColors.accent
+                        state.isGameOver -> CiyiColors.danger
+                        else -> CiyiColors.quiet
                     },
                     fontSize = 12.sp
                 )
                 Text(
                     text = state.difficulty.label,
-                    color = Color.Cyan,
+                    color = CiyiColors.accent,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
                 )

@@ -37,6 +37,12 @@ bash ./gradlew :app:assembleDebug
 
 构建产物位于 `app/build/outputs/apk/debug/app-debug.apk`。可通过 Android Studio 安装，也可在已连接设备且配置好 ADB 时运行 `adb install -r app/build/outputs/apk/debug/app-debug.apk`。
 
+## 外观与更新
+
+词弈启动后打开单词本。顶部的游戏图标可展开游戏列表，右上角设置可切换雾白、墨绿、深蓝、浅粉和浅紫。首次打开使用雾白。
+
+在「设置 → 软件更新」可检查 GitHub 上的新版本、下载 APK 并安装。首次安装更新可能需要允许词弈安装应用或确认系统安装。安装后，Android 允许时会打开新版，也可通过更新通知或桌面图标打开。更新包需要与当前应用包名及签名一致，且版本号更高。
+
 ## 导入自己的词库
 
 进入「单词本」，使用文件导入按钮选择 UTF-8 编码的文件。TXT 每行一条，建议用竖线或 Tab 分隔单词与释义。
