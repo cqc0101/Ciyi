@@ -265,7 +265,7 @@ internal fun VocabScreen(onBack: () -> Unit, sync: MizuVocabSync) {
                             )
                             state = answered
                             advanceJob = scope.launch {
-                                delay(1200)
+                                delay(650)
                                 if (bank === currentBank && state === answered) {
                                     state = manager.generateQuiz(currentBank, answered.currentQuizWord)
                                         .copy(score = answered.score, category = answered.category)

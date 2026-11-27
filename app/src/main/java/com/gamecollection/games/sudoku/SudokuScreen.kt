@@ -38,6 +38,12 @@ fun SudokuScreen(onBack: () -> Unit) {
     var difficulty by remember { mutableStateOf(SudokuDifficulty.EASY) }
     var generation by remember { mutableIntStateOf(0) }
     var isGenerating by remember { mutableStateOf(true) }
+    var pendingDifficulty by remember { mutableStateOf<SudokuDifficulty?>(null) }
+
+    fun changeDifficulty(next: SudokuDifficulty) {
+        isGenerating = true
+        difficulty = next
+    }
 
     LaunchedEffect(difficulty, generation) {
         val requested = difficulty
@@ -64,6 +70,15 @@ fun SudokuScreen(onBack: () -> Unit) {
                 showResetDialog = false
             },
             onDismiss = { showResetDialog = false }
+        )
+    }
+
+    pendingDifficulty?.let { next ->
+        GlassConfirmDialog(
+            title = "切换难度",
+            message = "确定要重新开始并切换到 ${next.label} 难度吗？当前进度将丢失。",
+            onConfirm = { changeDifficulty(next); pendingDifficulty = null },
+            onDismiss = { pendingDifficulty = null }
         )
     }
 
@@ -108,10 +123,13 @@ fun SudokuScreen(onBack: () -> Unit) {
 
                 SudokuDifficultySelector(
                     selected = difficulty,
-                    onSelect = {
-                        if (difficulty != it) {
-                            isGenerating = true
-                            difficulty = it
+                    onSelect = { next ->
+                        if (difficulty != next) {
+                            if (!isGenerating && !state.isComplete && !state.isGameOver) {
+                                pendingDifficulty = next
+                            } else {
+                                changeDifficulty(next)
+                            }
                         }
                     }
                 )

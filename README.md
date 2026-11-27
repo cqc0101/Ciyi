@@ -1,6 +1,6 @@
 # GameCollection
 
-GameCollection 是一个用 Kotlin 和 Jetpack Compose 开发的安卓小游戏合集。游戏和词汇练习均在本机运行。支持 Android 7.0 及以上版本。
+GameCollection（弈词）是一个用 Kotlin 和 Jetpack Compose 开发的安卓小游戏合集。游戏和词汇练习均在本机运行。支持 Android 7.0 及以上版本。
 
 ## 游戏与练习
 
@@ -12,6 +12,7 @@ GameCollection 是一个用 Kotlin 和 Jetpack Compose 开发的安卓小游戏�
 | 数独 | 提供简单、中等、困难三档，生成的题目均有唯一解，支持候选数字笔记。 |
 | 舒尔特方块 | 从 3×3 到 6×6，按数字顺序点击，按尺寸保存个人最佳用时。 |
 | 单词本 | 内置四级、六级和考研词库，支持浏览、四选一练习以及导入自定义 TXT 或 JSON 词库。 |
+| 俄罗斯方块 | 移动和旋转方块完成消行，记录得分与等级。 |
 
 ## 构建与运行
 

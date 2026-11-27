@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamecollection.ui.DeepBlueEnd
 import com.gamecollection.ui.DeepBlueStart
+import com.gamecollection.ui.GlassConfirmDialog
 import com.gamecollection.ui.GlassWhite
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -58,7 +59,11 @@ fun SchulteScreen(onBack: () -> Unit) {
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            SchulteHeader(onBack = onBack, onReset = { reset() })
+            SchulteHeader(
+                onBack = onBack,
+                onReset = { reset() },
+                isGameRunning = state.gameState == SchulteGameState.RUNNING
+            )
 
             Column(
                 modifier = Modifier
@@ -203,7 +208,31 @@ fun SchulteCell(
 }
 
 @Composable
-fun SchulteHeader(onBack: () -> Unit, onReset: () -> Unit) {
+fun SchulteHeader(onBack: () -> Unit, onReset: () -> Unit, isGameRunning: Boolean) {
+    var showBackConfirm by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    if (showBackConfirm) {
+        GlassConfirmDialog(
+            title = "退出游戏",
+            message = "挑战正在进行中，确定要退出吗？",
+            onConfirm = { onBack() },
+            onDismiss = { showBackConfirm = false }
+        )
+    }
+
+    if (showResetConfirm) {
+        GlassConfirmDialog(
+            title = "重新开始",
+            message = "确定要重置当前挑战吗？",
+            onConfirm = {
+                onReset()
+                showResetConfirm = false
+            },
+            onDismiss = { showResetConfirm = false }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -218,11 +247,17 @@ fun SchulteHeader(onBack: () -> Unit, onReset: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.background(GlassWhite, CircleShape)) {
+            IconButton(
+                onClick = { if (isGameRunning) showBackConfirm = true else onBack() },
+                modifier = Modifier.background(GlassWhite, CircleShape)
+            ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
             }
             Text("舒尔特方块", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            IconButton(onClick = onReset, modifier = Modifier.background(GlassWhite, CircleShape)) {
+            IconButton(
+                onClick = { if (isGameRunning) showResetConfirm = true else onReset() },
+                modifier = Modifier.background(GlassWhite, CircleShape)
+            ) {
                 Icon(Icons.Default.Refresh, null, tint = Color.White)
             }
         }

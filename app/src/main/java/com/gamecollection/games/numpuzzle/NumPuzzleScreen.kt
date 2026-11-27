@@ -44,6 +44,12 @@ fun NumPuzzleScreen(onBack: () -> Unit) {
     var state by remember { mutableStateOf(engine.newPuzzle(4)) }
     var hintRequest by remember { mutableStateOf<NumPuzzleState?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var pendingSize by remember { mutableStateOf<Int?>(null) }
+
+    fun startPuzzle(size: Int) {
+        hintRequest = null
+        state = engine.newPuzzle(size)
+    }
 
     LaunchedEffect(state.isSolved, state.startTime) {
         if (!state.isSolved && state.startTime > 0) {
@@ -58,11 +64,17 @@ fun NumPuzzleScreen(onBack: () -> Unit) {
         GlassConfirmDialog(
             title = "重新开始",
             message = "确定要重置当前进度并重新洗牌吗？",
-            onConfirm = {
-                hintRequest = null
-                state = engine.newPuzzle(state.size)
-            },
+            onConfirm = { startPuzzle(state.size) },
             onDismiss = { showResetDialog = false }
+        )
+    }
+
+    pendingSize?.let { size ->
+        GlassConfirmDialog(
+            title = "切换难度",
+            message = "确定要切换到 ${size}×$size 吗？当前进度将丢失。",
+            onConfirm = { startPuzzle(size); pendingSize = null },
+            onDismiss = { pendingSize = null }
         )
     }
 
@@ -199,8 +211,10 @@ fun NumPuzzleScreen(onBack: () -> Unit) {
                 ControlPanel(
                     size = state.size,
                     onSizeChange = { newSize ->
-                        hintRequest = null
-                        state = engine.newPuzzle(newSize)
+                        if (newSize != state.size) {
+                            if (state.moves > 0 && !state.isSolved) pendingSize = newSize
+                            else startPuzzle(newSize)
+                        }
                     }
                 )
             }

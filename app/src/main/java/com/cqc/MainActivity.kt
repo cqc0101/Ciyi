@@ -20,12 +20,14 @@ import com.gamecollection.games.gomoku.GomokuScreen
 import com.gamecollection.games.numpuzzle.NumPuzzleScreen
 import com.gamecollection.games.schulte.SchulteScreen
 import com.gamecollection.games.sudoku.SudokuScreen
+import com.gamecollection.games.tetris.TetrisScreen
 import com.gamecollection.games.vocab.MizuFirebaseClient
 import com.gamecollection.games.vocab.MizuFirebaseSessionStore
 import com.gamecollection.games.vocab.MizuVocabSync
 import com.gamecollection.games.vocab.VocabScreen
 import com.gamecollection.ui.GameMenu
 import com.gamecollection.ui.GameType
+import com.gamecollection.ui.GlassConfirmDialog
 
 class MainActivity : ComponentActivity() {
     private val vocabSync by lazy { MizuVocabSync(MizuFirebaseClient(), MizuFirebaseSessionStore(applicationContext)) }
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
                             GameType.SCHULTE -> SchulteScreen(onBack = { currentGame = null })
                             GameType.SUDOKU -> SudokuScreen(onBack = { currentGame = null })
                             GameType.VOCAB -> VocabScreen(onBack = { currentGame = null }, sync = vocabSync)
+                            GameType.TETRIS -> TetrisScreen(onBack = { currentGame = null })
                         }
                     }
                 }

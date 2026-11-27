@@ -29,12 +29,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 enum class GameType(val title: String, val description: String) {
-    GOMOKU("五子棋", "经典的策略博弈"),
-    CHESS("国际象棋", "智慧与博弈的巅峰"),
     NUM_PUZZLE("数字华容道", "逻辑与速度的挑战"),
-    SCHULTE("舒尔特方块", "专注力训练神器"),
     SUDOKU("数独", "数学与逻辑的解谜"),
-    VOCAB("单词本", "四六级词汇练习")
+    VOCAB("单词本", "四六级词汇练习"),
+    SCHULTE("舒尔特方块", "专注力训练神器"),
+    CHESS("国际象棋", "智慧与博弈的巅峰"),
+    GOMOKU("五子棋", "经典的策略博弈"),
+    TETRIS("俄罗斯方块", "消除压力的经典")
 }
 
 val DeepBlueStart = Color(0xFF000F26)
