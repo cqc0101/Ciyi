@@ -1,6 +1,6 @@
-# 弈词 · Yici
+# 词弈 · Ciyi
 
-弈词（Yici）是一个用 Kotlin 和 Jetpack Compose 开发的安卓小游戏合集。游戏和词汇练习均在本机运行。支持 Android 7.0 及以上版本。
+词弈（Ciyi）是一个用 Kotlin 和 Jetpack Compose 开发的安卓小游戏合集。游戏和词汇练习均在本机运行。支持 Android 7.0 及以上版本。
 
 ## 游戏与练习
 
@@ -19,8 +19,8 @@
 准备 JDK 17、Android SDK Platform 35 和 Android SDK Build-Tools 34.0.0。使用 Android Studio 打开项目根目录，完成 Gradle 同步后即可运行 `app` 模块。命令行构建时，可通过 `ANDROID_HOME` 或本机的 `local.properties` 指定 Android SDK 位置。
 
 ```bash
-git clone https://github.com/cqc0101/Yici.git
-cd Yici
+git clone https://github.com/cqc0101/Ciyi.git
+cd Ciyi
 ```
 
 Windows PowerShell
