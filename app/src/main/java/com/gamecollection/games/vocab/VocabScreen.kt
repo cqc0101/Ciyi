@@ -3,19 +3,29 @@ package com.gamecollection.games.vocab
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,15 +34,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import com.cqc.ui.theme.CiyiColors
-import com.gamecollection.R
 import com.gamecollection.ui.GameType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -65,6 +68,7 @@ internal suspend fun readVocabText(context: Context, uri: Uri, limit: Int): Stri
         text.toString()
     } ?: throw MizuSyncException("无法读取选中的文件。")
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun VocabScreen(sync: MizuVocabSync, onGameSelected: (GameType) -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
@@ -76,6 +80,7 @@ internal fun VocabScreen(sync: MizuVocabSync, onGameSelected: (GameType) -> Unit
     var showSync by remember { mutableStateOf(false) }
     var selectedCloudBook by remember { mutableStateOf<String?>(null) }
     var pendingWords by remember { mutableStateOf<List<Word>>(emptyList()) }
+    var importedForLookup by remember { mutableStateOf<List<Word>>(emptyList()) }
     var fileLoading by remember { mutableStateOf(false) }
     var fileError by remember { mutableStateOf<String?>(null) }
 
@@ -113,7 +118,10 @@ internal fun VocabScreen(sync: MizuVocabSync, onGameSelected: (GameType) -> Unit
                     if (uri != null) require(words.isNotEmpty())
                     manager.prepareQuiz(words)
                 }
-                if (uri != null) pendingWords = prepared.words
+                if (uri != null) {
+                    pendingWords = prepared.words
+                    importedForLookup = prepared.words
+                }
                 bank = prepared
                 state = manager.generateQuiz(prepared).copy(category = category, score = state.score)
             } catch (cancelled: CancellationException) {
@@ -197,139 +205,202 @@ internal fun VocabScreen(sync: MizuVocabSync, onGameSelected: (GameType) -> Unit
     }
 
 
+
+    var menu by remember { mutableStateOf(WordbookMenu.BOOKS) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var allBooks by remember { mutableStateOf(false) }
+    var builtInWords by remember { mutableStateOf<List<Word>?>(null) }
+    var lookupFailure by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    var toolbarVisible by remember { mutableStateOf(true) }
+    var toolbarHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scrollReaction = remember(density) { WordbookScrollReaction(with(density) { 23.dp.toPx() }, with(density) { 15.dp.toPx() }) }
+    val scroll = remember(scrollReaction) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    scrollReaction.move(consumed.y, toolbarVisible)?.let { toolbarVisible = it }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
+            .collect { atStart -> if (atStart) toolbarVisible = true }
+    }
+    LaunchedEffect(state.category, selectedCloudBook, searchOpen, query, allBooks, isListView) {
+        listState.scrollToItem(0)
+        toolbarVisible = true
+    }
+    LaunchedEffect(searchOpen, allBooks) {
+        if (!searchOpen || !allBooks || builtInWords != null) return@LaunchedEffect
+        lookupFailure = false
+        try {
+            builtInWords = withContext(Dispatchers.IO) {
+                listOf("CET4", "CET6", "KAOYAN").flatMap { manager.loadWordsFromAssets(context, it) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            lookupFailure = true
+        }
+    }
+    val terms = query.trim()
+    val filter = searchOpen && terms.isNotEmpty()
+    val baseWords = if (allBooks && builtInWords != null) {
+        // Active and personal definitions keep priority where the same word appears in several books.
+        remember(state.words, cloudLibrary, importedForLookup, builtInWords) {
+            state.words + cloudLibrary?.books.orEmpty().flatMap { it.words } + importedForLookup + builtInWords.orEmpty()
+        }
+    } else state.words
+    var matches by remember(terms, baseWords, allBooks) { mutableStateOf<List<Word>?>(null) }
+    LaunchedEffect(terms, baseWords, allBooks, filter) {
+        if (!filter) return@LaunchedEffect
+        delay(75)
+        matches = withContext(Dispatchers.Default) { searchWordbook(baseWords, terms, allBooks) }
+    }
+    val shown = if (filter) matches.orEmpty() else state.words
+    val builtInBooks = remember { listOf("CET4" to "四级", "CET6" to "六级", "KAOYAN" to "考研") }
+    val books = builtInBooks + (if (importedForLookup.isNotEmpty()) listOf("CUSTOM" to "本机导入") else emptyList()) +
+        cloudLibrary?.books.orEmpty().map { it.id to it.name }
+    val selectedBook = selectedCloudBook ?: state.category
+    val bookName = books.firstOrNull { it.first == selectedBook }?.second ?: "四级"
     val colors = CiyiColors
-    Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(colors.wash, colors.page)))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) {
-        VocabToolbar(onGameSelected, onSettings)
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Surface(color = colors.surface, shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, colors.line)) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        var showBooks by remember { mutableStateOf(false) }
-                        val bookName = activeBook?.name ?: when (state.category) {
-                            "CET6" -> "六级"
-                            "KAOYAN" -> "考研"
-                            "CUSTOM" -> "本机导入"
-                            else -> "四级"
+    val blurRadius by animateDpAsState(if (menuOpen) 7.dp else 0.dp,
+        tween(220, easing = FastOutSlowInEasing), label = "menu backdrop")
+
+    fun hideKeyboard() {
+        focus.clearFocus()
+        keyboard?.hide()
+    }
+
+    fun closeSearch() {
+        hideKeyboard()
+        searchOpen = false
+        query = ""
+    }
+
+    BackHandler(searchOpen && !menuOpen, onBack = ::closeSearch)
+    Box(Modifier.fillMaxSize().background(colors.page).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        @Suppress("DEPRECATION")
+        val home = if (menuOpen) Modifier.clearAndSetSemantics { invisibleToUser() } else Modifier
+        Column(home.fillMaxSize().blur(blurRadius).background(Brush.verticalGradient(listOf(colors.wash, colors.page)))) {
+            WordbookTopBar(
+                onSearch = { if (searchOpen) closeSearch() else { searchOpen = true; isListView = true } },
+                onGames = {
+                    hideKeyboard()
+                    menu = WordbookMenu.GAMES
+                    menuOpen = true
+                },
+                onSettings = { hideKeyboard(); onSettings() }
+            )
+            AnimatedVisibility(searchOpen, enter = fadeIn(tween(150)) + expandVertically(spring(0.91f, 430f)),
+                exit = fadeOut(tween(100)) + shrinkVertically(tween(200))) {
+                Column(Modifier.fillMaxWidth().padding(start = 17.dp, end = 17.dp, top = 2.dp, bottom = 6.dp)) {
+                    LookupBar(query, allBooks, { query = it.take(120) }, { allBooks = it }, ::closeSearch)
+                    val hint = when {
+                        lookupFailure && allBooks -> "内置词库暂不可用，仍可查当前词本。"
+                        allBooks && builtInWords == null -> "正在读取词库…"
+                        filter && matches != null -> "找到 " + shown.size + " 条"
+                        else -> null
+                    }
+                    hint?.let { Text(it, color = colors.quiet, modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                        style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+            val toolbarInset = if (toolbarHeight == 0) 98.dp else with(density) { toolbarHeight.toDp() } + 10.dp
+            val inset = if (searchOpen) 10.dp else toolbarInset
+            val toolbarOn = !searchOpen && (toolbarVisible || !isListView)
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                val message = error ?: sync.error.takeIf { selectedCloudBook != null && !showSync }
+                if (isListView) {
+                    if (shown.isNotEmpty()) {
+                        WordRows(shown, listState, inset, Modifier.fillMaxSize().nestedScroll(scroll), showSource = filter && allBooks)
+                    } else {
+                        val empty = when {
+                            filter && matches == null -> null
+                            filter -> "没有找到匹配的词条"
+                            isLoading -> null
+                            else -> "当前词本为空"
                         }
-                        Box(Modifier.weight(1f)) {
-                            TextButton(onClick = { showBooks = true }) {
-                                Text(bookName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = "切换词库")
+                        empty?.let { Text(it, Modifier.padding(start = 30.dp, top = inset + 15.dp), color = colors.quiet) }
+                    }
+                } else {
+                    val question = state
+                    QuizSection(question, inset, answer@{ option ->
+                        if (isLoading || state !== question || question.isAnswered || option !in question.options) return@answer
+                        val currentBank = bank ?: return@answer
+                        val correct = option == question.currentQuizWord?.definition
+                        val answered = question.copy(isAnswered = true, selectedOption = option, isCorrect = correct,
+                            score = if (correct) question.score + 10 else question.score)
+                        state = answered
+                        advanceJob = scope.launch {
+                            delay(650)
+                            if (bank === currentBank && state === answered) {
+                                state = manager.generateQuiz(currentBank, answered.currentQuizWord)
+                                    .copy(score = answered.score, category = answered.category)
                             }
-                            DropdownMenu(expanded = showBooks, onDismissRequest = { showBooks = false }) {
-                                listOf("CET4" to "四级", "CET6" to "六级", "KAOYAN" to "考研").forEach { (id, name) ->
-                                    DropdownMenuItem(text = { Text(name) }, onClick = { showBooks = false; load(id) })
-                                }
-                                sync.library?.books.orEmpty().forEach { book ->
-                                    DropdownMenuItem(text = { Text(book.name) }, onClick = {
-                                        showBooks = false
-                                        selectedCloudBook = book.id
-                                    })
-                                }
-                            }
                         }
-                        IconButton(onClick = { launcher.launch("*/*") }) {
-                            Icon(Icons.Default.Add, contentDescription = "导入词库")
-                        }
-                        TextButton(onClick = { showSync = true }) { Text("云同步") }
+                    })
+                }
+                val topFade = Brush.verticalGradient(listOf(colors.wash, colors.wash.copy(alpha = 0.70f),
+                    colors.wash.copy(alpha = 0f)))
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp).background(topFade))
+                if (isListView) {
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
+                        .background(Brush.verticalGradient(listOf(colors.page.copy(alpha = 0f), colors.page))))
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = toolbarOn,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enter = slideInVertically(spring(dampingRatio = 0.84f, stiffness = 420f)) { -it / 2 } + fadeIn(tween(190)),
+                    exit = slideOutVertically(tween(210, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(150))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(start = 17.dp, end = 17.dp, top = 2.dp)
+                        .onSizeChanged { toolbarHeight = it.height }) {
+                        BookToolbar(
+                            bookName, !isListView,
+                            if (sync.busy) "正在同步…" else if (isListView) state.words.size.toString() + " 词" else "得分 " + state.score,
+                            onBooks = { menu = WordbookMenu.BOOKS; menuOpen = true },
+                            onPractice = { practice -> isListView = !practice },
+                            onImport = { launcher.launch("*/*") },
+                            onSync = { showSync = true }
+                        )
+                        if (message != null) Text(message, color = colors.danger, modifier = Modifier.padding(8.dp),
+                            style = MaterialTheme.typography.bodySmall)
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = isListView, onClick = { isListView = true }, label = { Text("词条") })
-                        Spacer(Modifier.width(8.dp))
-                        FilterChip(selected = !isListView, onClick = { isListView = false }, label = { Text("练习") })
-                        Spacer(Modifier.weight(1f))
-                        Text(if (sync.busy) "正在同步…" else if (isListView) "共 " + state.words.size + " 词" else "得分 " + state.score,
-                            color = colors.quiet, style = MaterialTheme.typography.bodySmall)
-                    }
+                }
+                if (isLoading) {
+                    LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
                 }
             }
-            if (isLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
-            val message = error ?: sync.error.takeIf { selectedCloudBook != null && !showSync }
-            message?.let { Text(it, color = colors.danger, modifier = Modifier.padding(vertical = 8.dp)) }
         }
-        if (isListView) {
-            WordListSection(state.words)
-        } else {
-            val question = state
-            QuizSection(question, answer@{ option ->
-                if (isLoading || state !== question || question.isAnswered || option !in question.options) return@answer
-                val currentBank = bank ?: return@answer
-                val correct = option == question.currentQuizWord?.definition
-                val answered = question.copy(
-                    isAnswered = true, selectedOption = option, isCorrect = correct,
-                    score = if (correct) question.score + 10 else question.score
-                )
-                state = answered
-                advanceJob = scope.launch {
-                    delay(650)
-                    if (bank === currentBank && state === answered) {
-                        state = manager.generateQuiz(currentBank, answered.currentQuizWord)
-                            .copy(score = answered.score, category = answered.category)
-                    }
+        WordbookOverlay(menu, menuOpen, books, selectedBook,
+            onDismiss = { menuOpen = false },
+            onBook = { id ->
+                menuOpen = false
+                when {
+                    id == "CUSTOM" -> load("CUSTOM", cloudWords = importedForLookup)
+                    builtInBooks.any { it.first == id } -> load(id)
+                    else -> selectedCloudBook = id
                 }
-            })
-        }
+            },
+            onGame = { menuOpen = false; onGameSelected(it) })
     }
 }
 
-@Composable
-private fun VocabToolbar(onGameSelected: (GameType) -> Unit, onSettings: () -> Unit) {
-    val gameIconColor = CiyiColors.accent
-    var gamesOpen by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.mizu_fish), contentDescription = null, modifier = Modifier.size(34.dp))
-        Spacer(Modifier.width(10.dp))
-        Text("单词本", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Box {
-            IconButton(onClick = { gamesOpen = true }) {
-                androidx.compose.foundation.Canvas(Modifier.size(23.dp).semantics { contentDescription = "游戏" }) {
-                    val w = size.width / 2.35f
-                    val gap = size.width - w
-                    for (row in 0..1) for (col in 0..1) {
-                        drawRoundRect(color = gameIconColor, topLeft = Offset(col * gap, row * gap),
-                            size = Size(w, w), cornerRadius = CornerRadius(w * 0.27f))
-                    }
-                }
-            }
-            DropdownMenu(expanded = gamesOpen, onDismissRequest = { gamesOpen = false }) {
-                GameType.entries.filter { it != GameType.VOCAB }.forEach { game ->
-                    DropdownMenuItem(text = { Text(game.title) }, onClick = { gamesOpen = false; onGameSelected(game) })
-                }
-            }
-        }
-        IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, contentDescription = "设置") }
-    }
-}
 
 @Composable
-private fun WordListSection(words: List<Word>) {
+private fun QuizSection(question: VocabState, inset: androidx.compose.ui.unit.Dp, onAnswer: (String) -> Unit) {
     val p = CiyiColors
-    if (words.isEmpty()) {
-        Text("当前词本为空", color = p.quiet, modifier = Modifier.padding(24.dp))
-        return
-    }
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(words) { word ->
-            Surface(shape = RoundedCornerShape(14.dp), color = p.card, border = BorderStroke(1.dp, p.line)) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
-                    Text(word.word, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                    if (word.definition.isNotBlank()) Text(word.definition, color = p.quiet, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuizSection(question: VocabState, onAnswer: (String) -> Unit) {
-    val p = CiyiColors
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 17.dp, end = 17.dp, top = inset, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val word = question.currentQuizWord
         if (word == null) {
@@ -344,13 +415,13 @@ private fun QuizSection(question: VocabState, onAnswer: (String) -> Unit) {
             val right = question.isAnswered && option == word.definition
             val wrong = !right && question.isAnswered && option == question.selectedOption
             val accent = if (wrong) p.danger else p.accent
-            Surface(
-                onClick = { onAnswer(option) }, enabled = !question.isAnswered,
-                shape = RoundedCornerShape(14.dp), color = if (right || wrong) p.subtle else p.card,
+            Surface(shape = RoundedCornerShape(14.dp), color = if (right || wrong) p.subtle else p.card,
                 border = BorderStroke(1.dp, if (right || wrong) accent else p.line), modifier = Modifier.fillMaxWidth()
             ) {
-                Text(when { right -> "✓  " + option; wrong -> "×  " + option; else -> option },
-                    Modifier.padding(14.dp), color = if (right || wrong) accent else p.ink)
+                Box(Modifier.fillMaxWidth().softPress(enabled = !question.isAnswered) { onAnswer(option) }) {
+                    Text(when { right -> "✓  " + option; wrong -> "×  " + option; else -> option },
+                        Modifier.padding(14.dp), color = if (right || wrong) accent else p.ink)
+                }
             }
         }
     }
