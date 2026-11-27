@@ -288,10 +288,11 @@ internal fun VocabScreen(sync: MizuVocabSync, onGameSelected: (GameType) -> Unit
     }
 
     BackHandler(searchOpen && !menuOpen, onBack = ::closeSearch)
-    Box(Modifier.fillMaxSize().background(colors.page).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    val canvas = Brush.verticalGradient(0f to colors.wash, 0.16f to colors.wash, 1f to colors.page)
+    Box(Modifier.fillMaxSize().background(canvas).windowInsetsPadding(WindowInsets.safeDrawing)) {
         @Suppress("DEPRECATION")
         val home = if (menuOpen) Modifier.clearAndSetSemantics { invisibleToUser() } else Modifier
-        Column(home.fillMaxSize().blur(blurRadius).background(Brush.verticalGradient(listOf(colors.wash, colors.page)))) {
+        Column(home.fillMaxSize().blur(blurRadius)) {
             WordbookTopBar(
                 onSearch = { if (searchOpen) closeSearch() else { searchOpen = true; isListView = true } },
                 onGames = {

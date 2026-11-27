@@ -12,8 +12,8 @@ android {
         applicationId = "com.gamecollection"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0-preview.2"
+        versionCode = 4
+        versionName = "1.1.0-preview.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,11 +34,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -45,7 +49,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cqc.ui.theme.CiyiColors
 import com.gamecollection.R
@@ -126,20 +132,28 @@ internal fun BookToolbar(
 }
 
 @Composable
-private fun Segments(first: String, second: String, chooseSecond: Boolean, onChange: (Boolean) -> Unit) {
+private fun Segments(
+    first: String, second: String, chooseSecond: Boolean, onChange: (Boolean) -> Unit,
+    width: Dp = 118.dp
+) {
     val p = CiyiColors
-    BoxWithConstraints(Modifier.width(118.dp).height(34.dp).clip(CircleShape).background(p.subtle)) {
+    val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.width(width * textScale).clip(CircleShape).background(p.subtle)) {
         val travel = maxWidth / 2
         val marker by animateDpAsState(if (chooseSecond) travel else 0.dp,
             spring(dampingRatio = 0.88f, stiffness = 540f), label = "segment")
-        Box(Modifier.offset(x = marker).width(travel).fillMaxHeight().padding(3.dp)
-            .background(p.card, CircleShape).border(0.5.dp, p.line, CircleShape))
-        Row(Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.offset(x = marker).width(travel).fillMaxHeight().padding(3.dp)
+                .background(p.card, CircleShape).border(0.5.dp, p.line, CircleShape))
+        }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             listOf(first, second).forEachIndexed { index, text ->
-                Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                    .softPress(role = Role.Tab, onClick = { onChange(index == 1) }), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 34.dp).clip(CircleShape)
+                    .softPress(role = Role.Tab, onClick = { onChange(index == 1) })
+                    .padding(horizontal = 8.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
                     Text(text, color = if ((index == 1) == chooseSecond) p.ink else p.quiet,
-                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -179,7 +193,7 @@ internal fun LookupBar(query: String, allBooks: Boolean, onText: (String) -> Uni
                     .padding(horizontal = 7.dp, vertical = 11.dp), color = p.accent, style = MaterialTheme.typography.labelLarge)
             }
             Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Segments("当前词本", "全部词库", allBooks, onScope)
+                Segments("当前词本", "全部词库", allBooks, onScope, width = 174.dp)
             }
         }
     }
@@ -224,7 +238,7 @@ internal fun WordbookOverlay(
                         GameGroup(listOf(GameType.CHESS to "♞", GameType.GOMOKU to "●"), onGame)
                         Spacer(Modifier.height(7.dp))
                         GameGroup(listOf(GameType.NUM_PUZZLE to "▦", GameType.SUDOKU to "9",
-                            GameType.SCHULTE to "↗", GameType.TETRIS to "▟"), onGame)
+                            GameType.SCHULTE to null, GameType.TETRIS to "▟"), onGame)
                     } else {
                         Column(Modifier.clip(RoundedCornerShape(19.dp)).background(p.card.copy(alpha = 0.52f))) {
                             books.forEachIndexed { index, (id, label) ->
@@ -246,7 +260,7 @@ internal fun WordbookOverlay(
 }
 
 @Composable
-private fun GameGroup(games: List<Pair<GameType, String>>, onGame: (GameType) -> Unit) {
+private fun GameGroup(games: List<Pair<GameType, String?>>, onGame: (GameType) -> Unit) {
     val p = CiyiColors
     Column(Modifier.clip(RoundedCornerShape(18.dp)).background(p.card.copy(alpha = 0.65f))) {
         games.forEachIndexed { index, (game, mark) ->
@@ -255,13 +269,30 @@ private fun GameGroup(games: List<Pair<GameType, String>>, onGame: (GameType) ->
             Row(Modifier.fillMaxWidth().heightIn(min = 47.dp).softPress { onGame(game) }
                 .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(33.dp).background(p.subtle, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                    Text(mark, color = p.accent, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (mark == null) EyeMark(p.accent)
+                    else Text(mark, color = p.accent, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(game.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Icon(Icons.Default.KeyboardArrowRight, null, tint = p.quiet, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.quiet, modifier = Modifier.size(16.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun EyeMark(color: Color) {
+    Canvas(Modifier.size(width = 21.dp, height = 15.dp)) {
+        val w = size.width
+        val h = size.height
+        val outline = Path().apply {
+            moveTo(w * 0.07f, h * 0.5f)
+            cubicTo(w * 0.29f, h * 0.04f, w * 0.71f, h * 0.04f, w * 0.93f, h * 0.5f)
+            cubicTo(w * 0.71f, h * 0.96f, w * 0.29f, h * 0.96f, w * 0.07f, h * 0.5f)
+            close()
+        }
+        drawPath(outline, color, style = Stroke(1.45.dp.toPx()))
+        drawCircle(color, radius = h * 0.15f)
     }
 }
 
