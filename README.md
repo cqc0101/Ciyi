@@ -60,10 +60,24 @@ JSON 可以使用数组，每项包含 `word` 和 `definition`。
 
 生成一道四选一练习需要能为正确答案找到三条不同的干扰释义。
 
+## 与 Mizu 同步单词本
+
+1. 在 Mizu Web 导出当前使用的网页 Firebase 配置，或从 Firebase 项目设置复制网页应用的 `firebaseConfig`。Mizu 桌面版「设置 → 同步」导出的网页配置也可直接使用。
+2. 在安卓端打开「单词本 → 云同步」，粘贴配置或导入文件，再用同一 Firebase 项目下的邮箱和密码登录。项目需开启 Firebase Authentication 的邮箱／密码登录，并创建默认 Cloud Firestore 数据库。
+3. 选择「我的单词本」可读取三端共享词条。点击「立即同步」可以重新读取，在前台查看云端词本时应用也会定期刷新。网页版的已有自建词本会出现在同一列表。
+4. 从同步面板选择 TXT 或 JSON 词库，核对词条数后，在目标云端词本下点击「合并导入」。同词头会保留已有云端记录。导入「我的单词本」后，Mizu Web 会接收更新，桌面端可通过「恢复云端备份」读取。桌面端的恢复会应用整份 Mizu 备份。
+
+个人词本使用 `mizuSync/{uid}`，网页版自建词本使用 `mizuWebBooks/{uid}`。安卓只合并目标词本的词条，保留已有云端快照中的待办、外观和展示设置。每本最多支持 1,500 条，词头最多 80 字符，释义最多 200 字符。
+
+已有 Mizu 项目可以沿用对应的 Firestore 规则。若只能看到「我的单词本」，请核对自建词本路径的规则。若网页 API Key 设置了仅限网站来源，请使用同一 Firebase 项目下允许该客户端调用 Firebase Auth 的网页 API Key。勾选「在此设备保持登录」时，登录会话由 Android Keystore 加密保存在本机。
+
+[查看 Mizu Web 的 Firestore 规则](https://github.com/cqc0101/Mizu-web/blob/main/public/firestore.rules) · [查看 Mizu 桌面版的同步说明](https://github.com/cqc0101/Mizu/blob/main/docs/firebase-sync.md) · [Firebase API Key 说明](https://firebase.google.com/docs/projects/api-keys)
+
 ## 代码与测试
 
 - [游戏逻辑和 Compose 界面](app/src/main/java/com/gamecollection/games)按模块组织。
 - [内置词库](app/src/main/assets)以 TXT 文件存放。
+- [Firebase 同步测试](app/src/test/java/com/cqc/MizuFirebaseTest.kt)覆盖配置导入、账号校验、云端写入冲突和快照兼容。
 - [算法回归测试](app/src/test/java/com/cqc/GameAlgorithmsTest.kt)覆盖国际象棋走法、五子棋胜负、华容道提示、数独唯一解、词汇抽样和舒尔特计时。
 
 在 Windows PowerShell 执行 `.\gradlew.bat :app:testDebugUnitTest`，在 macOS 或 Linux 执行 `bash ./gradlew :app:testDebugUnitTest`。测试报告位于 `app/build/reports/tests/testDebugUnitTest/index.html`。

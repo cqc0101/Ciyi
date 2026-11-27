@@ -20,11 +20,16 @@ import com.gamecollection.games.gomoku.GomokuScreen
 import com.gamecollection.games.numpuzzle.NumPuzzleScreen
 import com.gamecollection.games.schulte.SchulteScreen
 import com.gamecollection.games.sudoku.SudokuScreen
+import com.gamecollection.games.vocab.MizuFirebaseClient
+import com.gamecollection.games.vocab.MizuFirebaseSessionStore
+import com.gamecollection.games.vocab.MizuVocabSync
 import com.gamecollection.games.vocab.VocabScreen
 import com.gamecollection.ui.GameMenu
 import com.gamecollection.ui.GameType
 
 class MainActivity : ComponentActivity() {
+    private val vocabSync by lazy { MizuVocabSync(MizuFirebaseClient(), MizuFirebaseSessionStore(applicationContext)) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -67,7 +72,7 @@ class MainActivity : ComponentActivity() {
                             GameType.CHESS -> ChessScreen(onBack = { currentGame = null })
                             GameType.SCHULTE -> SchulteScreen(onBack = { currentGame = null })
                             GameType.SUDOKU -> SudokuScreen(onBack = { currentGame = null })
-                            GameType.VOCAB -> VocabScreen(onBack = { currentGame = null })
+                            GameType.VOCAB -> VocabScreen(onBack = { currentGame = null }, sync = vocabSync)
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package com.gamecollection.games.vocab
 
+import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.gamecollection.ui.DeepBlueEnd
 import com.gamecollection.ui.DeepBlueStart
 import com.gamecollection.ui.GlassWhite
@@ -39,16 +43,39 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 
 private const val MAX_IMPORT_CHARS = 4 * 1024 * 1024
+private const val CLOUD_REFRESH_INTERVAL = 60_000L
+private const val CLOUD_CATEGORY = "FIREBASE"
+
+internal suspend fun readVocabText(context: Context, uri: Uri, limit: Int): String =
+    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+        val buffer = CharArray(8192)
+        val text = StringBuilder()
+        while (true) {
+            coroutineContext.ensureActive()
+            val count = reader.read(buffer)
+            if (count == -1) break
+            require(text.length + count <= limit)
+            text.append(buffer, 0, count)
+        }
+        text.toString()
+    } ?: throw MizuSyncException("无法读取选中的文件。")
 
 @Composable
-fun VocabScreen(onBack: () -> Unit) {
+internal fun VocabScreen(onBack: () -> Unit, sync: MizuVocabSync) {
     val context = LocalContext.current
     val manager = remember { VocabManager() }
     var state by remember { mutableStateOf(VocabState()) }
     var isListView by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var showSync by remember { mutableStateOf(false) }
+    var selectedCloudBook by remember { mutableStateOf<String?>(null) }
+    var pendingWords by remember { mutableStateOf<List<Word>>(emptyList()) }
+    var fileLoading by remember { mutableStateOf(false) }
+    var fileError by remember { mutableStateOf<String?>(null) }
 
     var bank by remember { mutableStateOf<QuizBank?>(null) }
     var loadJob by remember { mutableStateOf<Job?>(null) }
@@ -56,51 +83,56 @@ fun VocabScreen(onBack: () -> Unit) {
     var isLoading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun load(category: String, uri: Uri? = null) {
+    fun load(category: String, uri: Uri? = null, cloudWords: List<Word>? = null) {
+        if (category != CLOUD_CATEGORY) selectedCloudBook = null
         loadJob?.cancel()
         advanceJob?.cancel()
         isLoading = true
+        fileLoading = uri != null
+        if (uri != null) {
+            pendingWords = emptyList()
+            fileError = null
+        }
         error = null
         loadJob = scope.launch {
             try {
                 val prepared = withContext(Dispatchers.IO) {
-                    val words = if (uri == null) {
-                        manager.loadWordsFromAssets(context, category)
-                    } else {
-                        val resolver = context.contentResolver
-                        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                            if (it.moveToFirst()) it.getString(0) else null
-                        }
-                        val content = resolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                            val buffer = CharArray(8192)
-                            val text = StringBuilder()
-                            while (true) {
-                                coroutineContext.ensureActive()
-                                val count = reader.read(buffer)
-                                if (count == -1) break
-                                require(text.length + count <= MAX_IMPORT_CHARS)
-                                text.append(buffer, 0, count)
+                    val words = when {
+                        cloudWords != null -> cloudWords
+                        uri == null -> manager.loadWordsFromAssets(context, category)
+                        else -> {
+                            val resolver = context.contentResolver
+                            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                                if (it.moveToFirst()) it.getString(0) else null
                             }
-                            text.toString()
-                        }.orEmpty()
-                        manager.parseImportedContent(content, name, resolver.getType(uri))
+                            manager.parseImportedContent(readVocabText(context, uri, MAX_IMPORT_CHARS), name, resolver.getType(uri))
+                        }
                     }
-                    require(words.isNotEmpty())
+                    if (uri != null) require(words.isNotEmpty())
                     manager.prepareQuiz(words)
                 }
+                if (uri != null) pendingWords = prepared.words
                 bank = prepared
                 state = manager.generateQuiz(prepared).copy(category = category, score = state.score)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                error = if (uri == null) "读取词库失败" else "无法导入词库，请检查文件格式和大小"
+                error = when {
+                    category == CLOUD_CATEGORY -> "无法打开云端词本。"
+                    uri != null -> "无法导入词库，请检查文件格式和大小。"
+                    else -> "读取词库失败。"
+                }
+                if (uri != null) fileError = error
                 val currentBank = bank
                 if (state.isAnswered && currentBank != null) {
                     state = manager.generateQuiz(currentBank, state.currentQuizWord)
                         .copy(category = state.category, score = state.score)
                 }
             } finally {
-                if (coroutineContext[kotlinx.coroutines.Job]?.isCancelled != true) isLoading = false
+                if (coroutineContext[Job]?.isCancelled != true) {
+                    isLoading = false
+                    fileLoading = false
+                }
             }
         }
     }
@@ -108,7 +140,59 @@ fun VocabScreen(onBack: () -> Unit) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) load("CUSTOM", uri)
     }
+    val cloudLibrary = sync.library
+    val activeBook = cloudLibrary?.books?.firstOrNull { it.id == selectedCloudBook }
+    val cloudInUse = showSync || selectedCloudBook != null
     LaunchedEffect(Unit) { load("CET4") }
+    LaunchedEffect(sync) { sync.restoreOrRefresh() }
+    LaunchedEffect(lifecycle, sync, cloudInUse) {
+        if (cloudInUse) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (sync.session != null) sync.refresh(announce = false)
+                delay(CLOUD_REFRESH_INTERVAL)
+            }
+        }
+    }
+    LaunchedEffect(cloudLibrary, selectedCloudBook) {
+        if (selectedCloudBook != null) {
+            if (activeBook == null) {
+                load("CET4")
+            } else if (state.category != CLOUD_CATEGORY || state.words != activeBook.words) {
+                load(CLOUD_CATEGORY, cloudWords = activeBook.words)
+            }
+        }
+    }
+
+    if (showSync) {
+        MizuSyncDialog(
+            sync = sync,
+            selectedBookId = selectedCloudBook,
+            pendingWords = pendingWords.size,
+            fileLoading = fileLoading,
+            fileError = fileError,
+            onSignIn = { config, email, password, keep ->
+                scope.launch { sync.signIn(config, email, password, keep) }
+            },
+            onRefresh = { scope.launch { sync.refresh() } },
+            onSignOut = {
+                scope.launch {
+                    if (sync.signOut() && state.category == CLOUD_CATEGORY) load("CET4")
+                }
+            },
+            onOpenBook = { book ->
+                selectedCloudBook = book.id
+                showSync = false
+            },
+            onImportFile = { launcher.launch("*/*") },
+            onMerge = { book ->
+                val batch = pendingWords
+                scope.launch {
+                    if (sync.import(book.id, batch) && pendingWords === batch) pendingWords = emptyList()
+                }
+            },
+            onDismiss = { showSync = false }
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -133,6 +217,28 @@ fun VocabScreen(onBack: () -> Unit) {
                 onCategoryChange = { load(it) }
             )
 
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(onClick = { showSync = true }) {
+                    Text("云同步", color = Color.Cyan)
+                }
+                val label = when {
+                    activeBook != null -> activeBook.name
+                    state.category == "CUSTOM" -> "本机导入"
+                    else -> null
+                }
+                label?.let {
+                    Text(it, color = Color.White, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+                if (sync.busy) Text("正在同步…", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+            }
+            if (!showSync && selectedCloudBook != null) {
+                sync.error?.let { Text(it, color = Color(0xFFFFAFAF), modifier = Modifier.padding(horizontal = 24.dp)) }
+            }
             if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             error?.let { Text(it, color = Color(0xFFFFAFAF), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
 
@@ -185,7 +291,9 @@ fun QuizSection(state: VocabState, onAnswer: (String) -> Unit) {
         Spacer(modifier = Modifier.height(20.dp))
         ScoreCard(score = state.score)
         Spacer(modifier = Modifier.height(30.dp))
-        if (state.currentQuizWord == null && state.words.isNotEmpty()) {
+        if (state.category == CLOUD_CATEGORY && state.words.isEmpty()) {
+            Text("云端词本为空", color = Color.White)
+        } else if (state.currentQuizWord == null && state.words.isNotEmpty()) {
             Text("词库缺少足够的不同释义，暂时无法生成四选一题目", color = Color.White)
         } else {
             QuizCard(word = state.currentQuizWord)

@@ -80,7 +80,8 @@ class VocabManager {
                 is JSONArray -> root
                 is JSONObject -> {
                     // 如果根节点是对象，尝试寻找名为 words, list, data 等的数组字段
-                    root.optJSONArray("words") ?: root.optJSONArray("list") ?: root.optJSONArray("data") ?: JSONArray().put(root)
+                    root.optJSONArray("words") ?: root.optJSONArray("Words") ?: root.optJSONArray("list")
+                        ?: root.optJSONArray("data") ?: JSONArray().put(root)
                 }
                 else -> return emptyList()
             }
@@ -90,6 +91,7 @@ class VocabManager {
                 
                 // 1. 提取单词字段 (智能识别常用键名)
                 val word = item.optString("word")
+                    .ifEmpty { item.optString("Word") }
                     .ifEmpty { item.optString("name") }
                     .ifEmpty { item.optString("key") }
                 
@@ -115,12 +117,15 @@ class VocabManager {
                 // 3. 兜底字段提取 (definition, trans, explanation等)
                 if (definition.isEmpty()) {
                     definition = item.optString("definition")
+                        .ifEmpty { item.optString("Meaning") }
+                        .ifEmpty { item.optString("meaning") }
                         .ifEmpty { item.optString("translation") }
                         .ifEmpty { item.optString("trans") }
                         .ifEmpty { item.optString("desc") }
                 }
 
-                if (word.isNotBlank() && definition.isNotBlank() && word != "null" && definition != "null") {
+                if (word.isNotBlank() && (definition.isNotBlank() || item.opt("Meaning") is String) &&
+                    word != "null" && definition != "null") {
                     list.add(Word(word.trim(), definition.trim(), source))
                 }
             }
